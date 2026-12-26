@@ -37,8 +37,8 @@ back up your saves, and never overwrite a good save while testing.
 - Root-cause fix found in a real game: every screen action now goes
   through a dispatcher that always returns `None`. Returning a value let
   an open choice menu below read it as the chosen option index.
-- First version proven in a real game (Where the Heart Is, JoiPlay):
-  editing, labels tracking, no errors.
+- First version proven in a real Ren'Py game: editing, label
+  tracking, no errors.
 
 ## 0.2.2 — 2026-12-26
 - Backup by copying the newest `.save` file instead of calling the
@@ -46,8 +46,8 @@ back up your saves, and never overwrite a good save while testing.
 - Edit errors become a panel message instead of crashing.
 
 ## 0.2.1 — 2026-12-26
-- Removed all `[expression]` interpolation from screen text (crashed on
-  JoiPlay's Ren'Py with `KeyError`); screen text is built by
+- Removed all `[expression]` interpolation from screen text (crashed on some
+  Ren'Py builds with `KeyError`); screen text is built by
   concatenation with escaping.
 
 ## 0.2.0 — 2026-12-26

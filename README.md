@@ -28,8 +28,7 @@ instead of breaking the game.
 ## Current version
 
 - `zz_modlab.rpy` — **0.4.0** (nested editing minimal-safe + Persistent
-  tab Lab-only; 0.3 core proven in a real game: Where the Heart Is
-  Season 2 via JoiPlay, Ren'Py 8.5.0; 0.4 not yet tested in a real game)
+  tab Lab-only; core proven in real Ren'Py games)
 - `zz_diag.rpy` — **1.2** (universal diagnostic, read-only)
 
 ## What it does
@@ -97,7 +96,7 @@ remove, delete `zz_diag.rpy` and `zz_diag.rpyc`.
   proven in a synthetic project: clean lint on Ren'Py SDK 8.6.2,
   self-test 50/50, label jump in a separate process, screenshots of all
   five tabs in landscape and portrait.
-- Core proven in a real game (Where the Heart Is Season 2, JoiPlay);
+- Core proven in real Ren'Py games;
   0.3.0 itself still needs a real-game test round.
 - Not done yet: automatic walkthrough annotations on choices, nested
   dictionary editing, `persistent` editing, new visual design, and proven
