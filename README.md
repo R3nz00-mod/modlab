@@ -27,9 +27,9 @@ instead of breaking the game.
 
 ## Current version
 
-- `zz_modlab.rpy` — **0.3.0** (automatic per-game profile, English UI,
-  metadata cache, hardened rendering; core previously proven in a real
-  game: Where the Heart Is Season 2 via JoiPlay, Ren'Py 8.5.0)
+- `zz_modlab.rpy` — **0.4.0** (nested editing minimal-safe + Persistent
+  tab Lab-only; 0.3 core proven in a real game: Where the Heart Is
+  Season 2 via JoiPlay, Ren'Py 8.5.0; 0.4 not yet tested in a real game)
 - `zz_diag.rpy` — **1.2** (universal diagnostic, read-only)
 
 ## What it does
@@ -47,6 +47,15 @@ shortcut:
 - **Watch**: pinned variables show in the corner of the screen in game.
 - **Labels**: searchable label list, current label tracked, jump with
   confirmation and a backup first.
+- **Nested variables**: containers expand lazily in Variables. In this
+  version only leaves reached purely by string keys through exact
+  Ren'Py `RevertableDict`s are editable (rollback-safe); lists, objects,
+  plain dicts and define roots are expandable read-only. Cycles and
+  truncation are shown in place.
+- **Persistent** (Lab mode only): top-level primitive persistent
+  variables, internal `persistent._*` fields hidden, two-step
+  confirmation, versioned file backup with SHA-256 check before
+  writing. Persistent data affects all saves and never rolls back.
 - **History**: every edit recorded, with undo; history, pins and settings
   persist between sessions in `modlab.json` in the save folder. Undo is
   blocked for edits from another save/session and for type mismatches.

@@ -1,5 +1,5 @@
 # ModLab Universal - universal Ren'Py cheat (Laboratorio de Mods)
-# Stage 3: automatic per-game profile, metadata cache, hardened rendering.
+# Stage 4: nested editing (minimal safe) + persistent (Lab only).
 # Clean-room original code, no network, no embedded fonts.
 # Ren'Py 7 (Python 2) and 8 (Python 3) compatible: no f-strings.
 # Drop this file into a game's game/ folder. Button MODLAB or Alt+M.
@@ -16,6 +16,7 @@ default _modlab_msg = ""
 init 999 python in modlab:
     import ast as _ast
     import glob as _glob
+    import hashlib as _hashlib
     import json as _json
     import math as _math
     import os as _os
@@ -46,7 +47,7 @@ init 999 python in modlab:
     _SET = _builtins.set
     _TUPLE = _builtins.tuple
 
-    VERSION = "0.3.0"
+    VERSION = "0.4.0"
 
     # State lives outside the store: never saved, never rolled back.
     _state = _sys.modules.get("_modlab_state")
@@ -80,6 +81,10 @@ init 999 python in modlab:
         _state.profile_counts = None
     if not hasattr(_state, "context_seq"):
         _state.context_seq = 0
+    if not hasattr(_state, "expanded"):
+        _state.expanded = set()
+    if not hasattr(_state, "edit_snapshot"):
+        _state.edit_snapshot = None
     if not hasattr(_state, "context_id"):
         _state.context_id = "ctx-0-%d" % id(_state)
 
@@ -300,7 +305,8 @@ init 999 python in modlab:
             text = "<read error>"
         if len(text) > 60:
             text = text[:57] + "..."
-        return text
+        # Display values are data, never Ren'Py text markup.
+        return text.replace("[", "[[").replace("{", "{{")
 
     _display = _display_safe
 
@@ -440,6 +446,7 @@ init 999 python in modlab:
             "tags": tags,
             "display": _display_safe(value),
             "editable": kind in ("bool", "int", "float", "str"),
+            "expandable": kind in ("dict", "list", "object"),
         }
 
     def discover():
@@ -474,6 +481,7 @@ init 999 python in modlab:
                                                               "set"):
                     entries.append(_entry(name, value, counts, char_names))
                 elif hasattr(value, "__dict__"):
+                    entries.append(_entry(name, value, counts, char_names))
                     attrs = vars(value)
                     added = False
                     for attr in sorted(attrs.keys()):
@@ -489,9 +497,7 @@ init 999 python in modlab:
                                                   attr_value,
                                                   counts, char_names))
                             added = True
-                    if not added:
-                        entries.append(_entry(name, value, counts,
-                                              char_names))
+                    pass  # root object entry already added (expandable)
                 else:
                     entries.append(_entry(name, value, counts, char_names))
             except Exception:
@@ -531,6 +537,7 @@ init 999 python in modlab:
                 "group": entry["group"],
                 "tags": entry.get("tags", []),
                 "editable": entry["editable"],
+                "expandable": entry.get("expandable", False),
                 "haystack": _norm(entry["path"] + " " + entry["group"]
                                   + " " + " ".join(entry.get("tags", []))),
             })
@@ -594,6 +601,8 @@ init 999 python in modlab:
     # ---------- safe read/edit ----------
 
     def get_path(path):
+        if isinstance(path, _STRING_TYPES) and path.startswith("["):
+            return _resolve_nested(path)[0]
         parts = path.split(".")
         if len(parts) == 1:
             return getattr(store, parts[0])
@@ -601,6 +610,9 @@ init 999 python in modlab:
         return getattr(obj, parts[1])
 
     def _set_path(path, value):
+        if isinstance(path, _STRING_TYPES) and path.startswith("["):
+            _write_nested(path, value)
+            return
         parts = path.split(".")
         if len(parts) == 1:
             setattr(store, parts[0], value)
@@ -638,6 +650,414 @@ init 999 python in modlab:
         except Exception:
             pass
 
+    # ---------- nested editing (minimal safe, stage 4) ----------
+    # Lazy drill-down only: children are read when the user expands a
+    # node, never by a global recursive scan. Objects are read through
+    # __dict__ only (no property/getter execution). A leaf is editable
+    # only when every container above it is a Ren'Py revertable type,
+    # so rollback can restore it; plain dict/list (e.g. from json or a
+    # .py module) are read-only instead of pretending reassigning the
+    # root creates rollback. No creating/deleting keys or items.
+
+    _NESTED_MAX_DEPTH = 4
+    _NESTED_MAX_CHILDREN = 80
+    _NESTED_MAX_ROWS = 100
+
+    def _is_revertable(value):
+        try:
+            for cls in type(value).__mro__:
+                if cls.__name__.startswith("Revertable"):
+                    return True
+        except Exception:
+            pass
+        return False
+
+    def _encode_nested(root, segments):
+        return _json.dumps([root] + [list(seg) for seg in segments])
+
+    def _decode_nested(path):
+        data = _json.loads(path)
+        if not isinstance(data, _LIST) or not data:
+            raise ValueError("bad nested path")
+        root = data[0]
+        if not isinstance(root, _STRING_TYPES) or root.startswith("_") \
+                or root in _SKIP_NAMES:
+            raise ValueError("bad nested root")
+        segments = []
+        for seg in data[1:]:
+            if not isinstance(seg, _LIST) or len(seg) != 2:
+                raise ValueError("bad nested segment")
+            kind, key = seg
+            if kind in ("k", "a"):
+                if not isinstance(key, _STRING_TYPES) \
+                        or key.startswith("_"):
+                    raise ValueError("bad nested key")
+            elif kind == "i":
+                if isinstance(key, bool) or not isinstance(key, _INT_TYPES) \
+                        or key < 0:
+                    raise ValueError("bad nested index")
+            else:
+                raise ValueError("bad nested segment kind")
+            segments.append((kind, key))
+        if len(segments) > _NESTED_MAX_DEPTH:
+            raise ValueError("nested path too deep")
+        return root, segments
+
+    def nested_display(path):
+        try:
+            root, segments = _decode_nested(path)
+        except Exception:
+            return str(path)
+        text = root
+        for kind, key in segments:
+            if kind == "k":
+                text += '["' + key + '"]'
+            elif kind == "i":
+                text += "[" + str(key) + "]"
+            else:
+                text += "." + key
+        return text
+
+    def _path_label(path):
+        if isinstance(path, _STRING_TYPES) and path.startswith("["):
+            return nested_display(path)
+        return str(path)
+
+    def _resolve_nested(path):
+        """Return (value, parent, segment, editable_chain, ancestor_ids).
+        Raises ValueError when the target no longer matches the path."""
+        root, segments = _decode_nested(path)
+        store_dict = vars(store)
+        if root not in store_dict:
+            raise ValueError("variable gone: " + root)
+        value = store_dict[root]
+        parent = None
+        segment = None
+        editable_chain = True
+        # A define root is never marked changed, so a nested write
+        # would silently not enter the save. Read-only then.
+        marked = getattr(store_dict, "ever_been_changed", None)
+        if marked is not None and root not in marked:
+            editable_chain = False
+        ancestors = []
+        for kind, key in segments:
+            parent = value
+            segment = (kind, key)
+            # v1 minimal safe (Claude criterion): only an exact
+            # RevertableDict key path is editable. Lists/objects are
+            # expandable read-only until proven equally safe.
+            if kind != "k" or type(parent).__name__ != "RevertableDict":
+                editable_chain = False
+            ancestors.append(id(parent))
+            if kind == "k":
+                if not isinstance(parent, _DICT) or key not in parent:
+                    raise ValueError("key gone: " + key)
+                value = parent[key]
+            elif kind == "i":
+                if not isinstance(parent, (_LIST, _TUPLE)) \
+                        or key >= len(parent):
+                    raise ValueError("index gone: " + str(key))
+                if isinstance(parent, _TUPLE):
+                    editable_chain = False
+                value = parent[key]
+            else:  # attr: __dict__ only, never getattr/property
+                attrs = getattr(parent, "__dict__", None)
+                if not isinstance(attrs, _DICT) or key not in attrs:
+                    raise ValueError("attribute gone: " + key)
+                value = attrs[key]
+        return value, parent, segment, editable_chain, ancestors
+
+    def _write_nested(path, value):
+        _old, parent, segment, editable_chain, _anc = _resolve_nested(path)
+        if parent is None or segment is None:
+            raise ValueError("nothing to write")
+        if not editable_chain:
+            raise ValueError("read-only: container has no rollback")
+        kind, key = segment
+        if kind == "k":
+            parent[key] = value
+        elif kind == "i":
+            parent[key] = value
+        else:
+            # RevertableObject registers rollback on attribute write.
+            setattr(parent, key, value)
+
+    def _nested_child_rows(path):
+        """One level of children for an expanded node (snapshot)."""
+        value, _parent, _seg, chain, ancestors = _resolve_nested(path)
+        root, segments = _decode_nested(path)
+        depth = len(segments)
+        rows = []
+        items = []  # (segment, child_value, label)
+        truncated = 0
+        if isinstance(value, _DICT):
+            snapshot = list(value.items())
+            truncated = max(0, len(snapshot) - _NESTED_MAX_CHILDREN)
+            for key, child in snapshot[:_NESTED_MAX_CHILDREN]:
+                if isinstance(key, _STRING_TYPES) \
+                        and not key.startswith("_"):
+                    items.append((("k", key), child, key))
+                else:
+                    rows.append({"label": _display_safe(key),
+                                 "display": _display_safe(child),
+                                 "type": _type_name(child),
+                                 "editable": False, "expandable": False,
+                                 "expanded": False, "depth": depth + 1,
+                                 "npath": None,
+                                 "note": "read-only key"})
+        elif isinstance(value, (_LIST, _TUPLE)):
+            truncated = max(0, len(value) - _NESTED_MAX_CHILDREN)
+            for index in range(min(len(value), _NESTED_MAX_CHILDREN)):
+                items.append((("i", index), value[index],
+                              "[" + str(index) + "]"))
+        elif isinstance(value, (_SET, frozenset)):
+            rows.append({"label": "(set)", "display": _display_safe(value),
+                         "type": "set", "editable": False,
+                         "expandable": False, "expanded": False,
+                         "depth": depth + 1, "npath": None,
+                         "note": "read-only"})
+            return rows
+        else:
+            attrs = getattr(value, "__dict__", None)
+            if not isinstance(attrs, _DICT):
+                return rows
+            snapshot = [(k, attrs[k]) for k in sorted(attrs.keys())
+                        if isinstance(k, _STRING_TYPES)
+                        and not k.startswith("_")
+                        and not callable(attrs[k])]
+            truncated = max(0, len(snapshot) - _NESTED_MAX_CHILDREN)
+            for key, child in snapshot[:_NESTED_MAX_CHILDREN]:
+                items.append((("a", key), child, key))
+        parent_revertable = chain and \
+            type(value).__name__ == "RevertableDict"
+        for segment, child, label in items:
+            kind = _type_name(child)
+            child_path = _encode_nested(root, segments + [segment])
+            note = ""
+            expandable = kind in ("dict", "list", "object") \
+                and depth + 1 < _NESTED_MAX_DEPTH
+            if kind in ("dict", "list", "object") \
+                    and id(child) in ancestors + [id(value)]:
+                expandable = False
+                note = "cycle"
+            editable = _is_simple(child) and parent_revertable
+            if _is_simple(child) and not parent_revertable:
+                note = "read-only in this version"
+            rows.append({
+                "label": label, "display": _display_safe(child),
+                "type": kind, "editable": editable,
+                "expandable": expandable,
+                "expanded": child_path in _state.expanded,
+                "depth": depth + 1, "npath": child_path, "note": note,
+            })
+        if truncated:
+            rows.append({"label": "... truncated", "display": "",
+                         "type": "object", "editable": False,
+                         "expandable": False, "expanded": False,
+                         "depth": depth + 1, "npath": None,
+                         "note": str(truncated) + " more not shown"})
+        return rows
+
+    def nested_rows(root_name):
+        """Flattened expanded rows under a top-level variable."""
+        _ensure_state()
+        root_path = _encode_nested(root_name, [])
+        if root_path not in _state.expanded:
+            return []
+        result = []
+
+        def walk(path):
+            for row in _nested_child_rows(path):
+                if len(result) >= _NESTED_MAX_ROWS:
+                    return
+                result.append(row)
+                if row.get("expanded") and row.get("npath"):
+                    walk(row["npath"])
+
+        walk(root_path)
+        if len(result) >= _NESTED_MAX_ROWS:
+            result.append({"label": "... truncated", "display": "",
+                           "type": "object", "editable": False,
+                           "expandable": False, "expanded": False,
+                           "depth": 1, "npath": None,
+                           "note": "row limit reached"})
+        return result
+
+    def safe_nested_rows(root_name):
+        try:
+            return nested_rows(root_name)
+        except Exception:
+            return []
+
+    def is_expanded(root_name):
+        try:
+            return _encode_nested(root_name, []) in _state.expanded
+        except Exception:
+            return False
+
+    def toggle_expand(path):
+        _ensure_state()
+        # Accept a plain root name or an encoded nested path.
+        if isinstance(path, _STRING_TYPES) and not path.startswith("["):
+            path = _encode_nested(path, [])
+        if path in _state.expanded:
+            _state.expanded.discard(path)
+        else:
+            _state.expanded.add(path)
+        _restart()
+
+    # ---------- persistent (Lab only, primitives, 2-step confirm) ----------
+    # Persistent affects every save and never rolls back. Minimal safe:
+    # top-level primitives only, never persistent._* internals, file
+    # backup before writing, snapshot revalidated at apply time, and a
+    # failed save_persistent() reverts the in-memory value.
+
+    def _persistent_obj():
+        return getattr(store, "persistent", None)
+
+    def persistent_entries(search=""):
+        if safe_settings().get("mode") != "lab":
+            return []
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT):
+            return []
+        query = _norm(search).strip()
+        rows = []
+        for name in sorted(attrs.keys()):
+            if not isinstance(name, _STRING_TYPES) \
+                    or name.startswith("_"):
+                continue
+            if query and query not in _norm(name):
+                continue
+            value = attrs[name]
+            if callable(value):
+                continue
+            rows.append({
+                "name": name, "type": _type_name(value),
+                "display": _display_safe(value),
+                "editable": _is_simple(value),
+            })
+        return rows[:100]
+
+    def safe_persistent_entries(search=""):
+        try:
+            return persistent_entries(search)
+        except Exception:
+            return []
+
+    def _backup_persistent_file():
+        savedir = getattr(config, "savedir", None)
+        if not savedir or not _os.path.isdir(savedir):
+            return False
+        source = _os.path.join(savedir, "persistent")
+        if not _os.path.isfile(source):
+            return False
+        with open(source, "rb") as f:
+            digest = _hashlib.sha256(f.read()).hexdigest()
+        dest = _os.path.join(
+            savedir,
+            "modlab-persistent-backup-%d-%s"
+            % (int(_time.time() * 1000), digest[:12]))
+        _shutil.copyfile(source, dest)
+        with open(dest, "rb") as f:
+            copied = _hashlib.sha256(f.read()).hexdigest()
+        if copied != digest:
+            raise ValueError("persistent backup hash mismatch")
+        with open(dest + ".sha256", "w") as f:
+            f.write(digest + "\n")
+        return True
+
+    def ask_persistent(name, new_value):
+        if safe_settings().get("mode") != "lab":
+            _set_msg("Persistent editing is Lab mode only.")
+            _restart()
+            return False
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs \
+                or name.startswith("_"):
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return False
+        old = attrs[name]
+        try:
+            new_value = _validate(old, new_value)
+        except Exception as e:
+            _set_msg("Invalid persistent value: " + str(e))
+            _restart()
+            return False
+        store._modlab_confirm = {
+            "action": "persistent", "name": name,
+            "old": old, "new": new_value, "step": 1,
+        }
+        _restart()
+        return True
+
+    def ask_persistent_add(name, delta):
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs:
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return False
+        return ask_persistent(name, attrs[name] + delta)
+
+    def ask_persistent_toggle(name):
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs:
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return False
+        return ask_persistent(name, not attrs[name])
+
+    def _apply_persistent(confirm):
+        if safe_settings().get("mode") != "lab":
+            _set_msg("Persistent editing is Lab mode only.")
+            _restart()
+            return False
+        name = confirm.get("name")
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs \
+                or name.startswith("_"):
+            _set_msg("Persistent variable gone: " + str(name))
+            _restart()
+            return False
+        current = attrs[name]
+        if type(current) is not type(confirm.get("old")) \
+                or current != confirm.get("old"):
+            _set_msg("Persistent value changed meanwhile; "
+                     "edit aborted.")
+            _restart()
+            return False
+        try:
+            new_value = _validate(current, confirm.get("new"))
+        except Exception as e:
+            _set_msg("Invalid persistent value: " + str(e))
+            _restart()
+            return False
+        try:
+            _backup_persistent_file()
+        except Exception as e:
+            _set_msg("Persistent backup failed, edit cancelled: "
+                     + str(e))
+            _restart()
+            return False
+        setattr(obj, name, new_value)
+        try:
+            _exports.save_persistent()
+        except Exception as e:
+            setattr(obj, name, current)  # revert in memory
+            _set_msg("Saving persistent failed, reverted: " + str(e))
+            _restart()
+            return False
+        _set_msg("persistent." + name + " updated (affects all saves).")
+        _restart()
+        return True
+
+
     def _set_msg(text):
         try:
             store._modlab_msg = text
@@ -649,7 +1069,9 @@ init 999 python in modlab:
         "clear_search", "add", "toggle", "begin_edit", "cancel_edit",
         "save_edit", "toggle_watch", "ask_jump", "confirm_yes", "confirm_no",
         "undo", "clear_history", "toggle_setting", "set_setting",
-        "make_backup", "export_diagnostic",
+        "make_backup", "export_diagnostic", "toggle_expand",
+        "ask_persistent_add", "ask_persistent_toggle",
+        "begin_persistent_edit",
     ])
 
     def _ui(name, *args):
@@ -662,6 +1084,14 @@ init 999 python in modlab:
                 if fn is not None:
                     fn(*args)
         except Exception as e:
+            # Control-flow exceptions are not errors: renpy.jump() works by
+            # raising JumpException. Swallowing it here silently killed
+            # the Labels jump in real games (found in WTHI test).
+            if type(e).__name__ in ("JumpException", "JumpOutException",
+                                    "CallException", "ReturnException",
+                                    "QuitException", "FullRestartException",
+                                    "UtterRestartException", "EndReplay"):
+                raise
             _set_msg("Error: " + str(e))
             _restart()
         return None
@@ -690,7 +1120,8 @@ init 999 python in modlab:
         _set_path(path, new_value)
         _retain()
         _state.history.append({
-            "path": path, "old": old, "new": new_value,
+            "path": _path_label(path), "npath": path,
+            "old": old, "new": new_value,
             "label": _state.current_label, "ts": int(_time.time()),
             "ctx": _state.context_id,
         })
@@ -703,7 +1134,8 @@ init 999 python in modlab:
         try:
             return edit(path, get_path(path) + delta)
         except Exception as e:
-            _set_msg("Edit failed for " + path + ": " + str(e))
+            _set_msg("Edit failed for " + _path_label(path)
+                     + ": " + str(e))
             _restart()
             return None
 
@@ -711,7 +1143,8 @@ init 999 python in modlab:
         try:
             return edit(path, not get_path(path))
         except Exception as e:
-            _set_msg("Toggle failed for " + path + ": " + str(e))
+            _set_msg("Toggle failed for " + _path_label(path)
+                     + ": " + str(e))
             _restart()
             return None
 
@@ -735,8 +1168,9 @@ init 999 python in modlab:
                      "save/session. Clear history to start fresh.")
             _restart()
             return None
+        target = last.get("npath") or last["path"]
         try:
-            current = get_path(last["path"])
+            current = get_path(target)
             value = _validate(current, last["old"])
         except Exception as e:
             _set_msg("Undo blocked for " + str(last.get("path"))
@@ -744,7 +1178,7 @@ init 999 python in modlab:
             _restart()
             return None
         _state.history.pop()
-        _set_path(last["path"], value)
+        _set_path(target, value)
         _retain()
         _set_msg("Undid edit to " + last["path"] + ".")
         save_state()
@@ -798,9 +1232,28 @@ init 999 python in modlab:
     def begin_edit(path):
         store._modlab_editing = path
         try:
-            store._modlab_edit_text = str(get_path(path))
+            value = get_path(path)
+            store._modlab_edit_text = str(value)
+            _state.edit_snapshot = (path, value, type(value))
         except Exception:
             store._modlab_edit_text = ""
+            _state.edit_snapshot = None
+        _set_msg("")
+        _restart()
+
+    def begin_persistent_edit(name):
+        if safe_settings().get("mode") != "lab":
+            _set_msg("Persistent editing is Lab mode only.")
+            _restart()
+            return
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs:
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return
+        store._modlab_editing = "persistent:" + name
+        store._modlab_edit_text = str(attrs[name])
         _set_msg("")
         _restart()
 
@@ -813,16 +1266,69 @@ init 999 python in modlab:
         path = getattr(store, "_modlab_editing", None)
         if not path or not isinstance(path, _STRING_TYPES):
             return False
+        text = getattr(store, "_modlab_edit_text", "")
+        if path.startswith("persistent:"):
+            name = path[len("persistent:"):]
+            obj = _persistent_obj()
+            attrs = getattr(obj, "__dict__", None)
+            if not isinstance(attrs, _DICT) or name not in attrs:
+                _set_msg("Persistent variable gone: " + name)
+                _restart()
+                return False
+            try:
+                old = attrs[name]
+                kind = _type_name(old)
+                if kind == "int":
+                    value = int(text.strip())
+                elif kind == "float":
+                    value = float(text.strip().replace(",", "."))
+                elif kind == "bool":
+                    low = text.strip().lower()
+                    if low in ("true", "yes", "1", "on"):
+                        value = True
+                    elif low in ("false", "no", "0", "off"):
+                        value = False
+                    else:
+                        raise ValueError("use true/false")
+                elif kind == "str":
+                    value = text
+                else:
+                    raise ValueError("type not editable: " + kind)
+            except Exception as e:
+                _set_msg("Invalid value for persistent." + name
+                         + ": " + str(e))
+                _restart()
+                return False
+            store._modlab_editing = None
+            store._modlab_edit_text = ""
+            return ask_persistent(name, value)
+        # Nested target must still be the value seen at begin_edit:
+        # a list that shifted meanwhile must not receive the write.
+        snapshot = _state.edit_snapshot
+        if snapshot is not None and snapshot[0] == path:
+            try:
+                current = get_path(path)
+            except Exception:
+                _set_msg("Target gone; edit aborted.")
+                _restart()
+                return False
+            if type(current) is not snapshot[2] \
+                    or current != snapshot[1]:
+                _set_msg("Value changed meanwhile; edit aborted.")
+                _restart()
+                return False
         try:
-            value = parse_value(path, getattr(store, "_modlab_edit_text", ""))
+            value = parse_value(path, text)
             edit(path, value)
         except Exception as e:
-            _set_msg("Invalid value for " + path + ": " + str(e))
+            _set_msg("Invalid value for " + _path_label(path)
+                     + ": " + str(e))
             _restart()
             return False
         store._modlab_editing = None
         store._modlab_edit_text = ""
-        _set_msg(path + " updated.")
+        _state.edit_snapshot = None
+        _set_msg(_path_label(path) + " updated.")
         _restart()
         return True
 
@@ -889,6 +1395,16 @@ init 999 python in modlab:
         store._modlab_confirm = None
         if not confirm:
             return False
+        if confirm.get("action") == "persistent":
+            if confirm.get("step") == 1:
+                store._modlab_confirm = {
+                    "action": "persistent", "name": confirm.get("name"),
+                    "old": confirm.get("old"), "new": confirm.get("new"),
+                    "step": 2,
+                }
+                _restart()
+                return True
+            return _apply_persistent(confirm)
         if confirm.get("action") == "jump":
             try:
                 make_backup()
@@ -967,12 +1483,12 @@ init 999 python in modlab:
     # saves. Anything malformed coming back from a save is reset here,
     # before the screen renders: render must never crash.
 
-    _TABS = ("vars", "watch", "labels", "history", "config")
+    _TABS = ("vars", "watch", "labels", "history", "persistent", "config")
 
     def ui_state():
         state = {"open": False, "tab": "vars", "search": "", "group": "All",
-                 "editing": None, "edit_text": "", "confirm": None,
-                 "msg": ""}
+                 "editing": None, "editing_label": "", "edit_text": "",
+                 "confirm": None, "msg": ""}
         try:
             _ensure_state()
             if isinstance(getattr(store, "_modlab_open", False), bool):
@@ -997,6 +1513,8 @@ init 999 python in modlab:
             editing = getattr(store, "_modlab_editing", None)
             if editing is None or isinstance(editing, _STRING_TYPES):
                 state["editing"] = editing
+                if isinstance(editing, _STRING_TYPES):
+                    state["editing_label"] = _path_label(editing)
             else:
                 store._modlab_editing = None
             edit_text = getattr(store, "_modlab_edit_text", "")
@@ -1008,6 +1526,14 @@ init 999 python in modlab:
             if (isinstance(confirm, _DICT)
                     and confirm.get("action") == "jump"
                     and isinstance(confirm.get("label"), _STRING_TYPES)):
+                state["confirm"] = confirm
+            elif (isinstance(confirm, _DICT)
+                    and confirm.get("action") == "persistent"
+                    and isinstance(confirm.get("name"), _STRING_TYPES)
+                    and not confirm.get("name", "_").startswith("_")
+                    and confirm.get("step") in (1, 2)
+                    and _is_simple(confirm.get("old"))
+                    and _is_simple(confirm.get("new"))):
                 state["confirm"] = confirm
             elif confirm is not None:
                 store._modlab_confirm = None
@@ -1230,7 +1756,7 @@ screen modlab_overlay():
                     textbutton "Close" text_size _fs action Function(modlab._ui, "close_panel")
                 hbox:
                     spacing 8
-                    for _tab, _label in [("vars", "Variables"), ("watch", "Watch"), ("labels", "Labels"), ("history", "History"), ("config", "Config")]:
+                    for _tab, _label in [("vars", "Variables"), ("watch", "Watch"), ("labels", "Labels"), ("history", "History"), ("persistent", "Persistent"), ("config", "Config")]:
                         textbutton modlab.escape_text(_label):
                             text_size _fs
                             text_color ("#2ef2a0" if _s["tab"] == _tab else "#ffffff")
@@ -1273,7 +1799,7 @@ screen modlab_overlay():
                     if _s["editing"]:
                         hbox:
                             spacing 10
-                            text ("Edit " + _s["editing"] + ":") size _fs color "#ffffff" substitute False
+                            text ("Edit " + _s["editing_label"] + ":") size _fs color "#ffffff" substitute False
                             input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
                             textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
                             textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
@@ -1293,6 +1819,8 @@ screen modlab_overlay():
                                         text _e.get("display", "") size _fs color "#ffd479" xminimum int(_pw * 0.20) substitute False
                                         if not _narrow:
                                             text modlab.escape_text(_e["group"]) size _fs_small color "#8a94a6" xminimum int(_pw * 0.13)
+                                        if _e.get("expandable"):
+                                            textbutton ("collapse" if modlab.is_expanded(_e["path"]) else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _e["path"])
                                         if _e["type"] in ("int", "float"):
                                             if not _narrow:
                                                 textbutton "-10" text_size _fs_small action Function(modlab._ui, "add", _e["path"], -10)
@@ -1305,9 +1833,28 @@ screen modlab_overlay():
                                             textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _e["path"])
                                         elif _e["type"] == "str":
                                             textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_edit", _e["path"])
-                                        else:
+                                        elif not _e.get("expandable"):
                                             text "read-only" size _fs_small color "#8a94a6"
                                         textbutton ("unpin" if _e["path"] in _watch_paths else "pin") text_size _fs_small action Function(modlab._ui, "toggle_watch", _e["path"])
+                                    if _e.get("expandable"):
+                                        for _n in modlab.safe_nested_rows(_e["path"]):
+                                            hbox:
+                                                spacing 10
+                                                text modlab.escape_text("    " * _n["depth"] + _n["label"]) size _fs color "#cfe8dd" xminimum int(_pw * 0.30) substitute False
+                                                text _n["display"] size _fs color "#ffd479" xminimum int(_pw * 0.20) substitute False
+                                                if _n.get("note"):
+                                                    text _n["note"] size _fs_small color "#8a94a6" substitute False
+                                                if _n.get("expandable"):
+                                                    textbutton ("collapse" if _n.get("expanded") else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _n["npath"])
+                                                if _n.get("editable") and _n["type"] in ("int", "float"):
+                                                    textbutton "-1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], -1)
+                                                    textbutton "+1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 1)
+                                                    textbutton "+10" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 10)
+                                                    textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_edit", _n["npath"])
+                                                elif _n.get("editable") and _n["type"] == "bool":
+                                                    textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _n["npath"])
+                                                elif _n.get("editable") and _n["type"] == "str":
+                                                    textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_edit", _n["npath"])
                         vbar value YScrollValue("modlab_vars")
 
                 elif _s["tab"] == "watch":
@@ -1372,6 +1919,47 @@ screen modlab_overlay():
                         textbutton "Undo last" text_size _fs action Function(modlab._ui, "undo")
                         textbutton "Clear history" text_size _fs action Function(modlab._ui, "clear_history")
 
+                elif _s["tab"] == "persistent":
+                    if _settings.get("mode") != "lab":
+                        text "Persistent editing is Lab mode only. Switch mode in Config." size _fs color "#ffd479"
+                    else:
+                        text "WARNING: persistent data affects ALL saves and never rolls back. Primitives only; internal fields are hidden." size _fs_small color "#ff9d7a" substitute False
+                        if _s["editing"]:
+                            hbox:
+                                spacing 10
+                                text ("Edit " + _s["editing_label"] + ":") size _fs color "#ffffff" substitute False
+                                input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
+                                textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
+                                textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
+                        side "c r":
+                            xsize (_pw - 48)
+                            ysize _list_h
+                            viewport id "modlab_persistent":
+                                xsize (_pw - 92)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 6
+                                    for _p in modlab.safe_persistent_entries(_s["search"]):
+                                        hbox:
+                                            spacing 10
+                                            text modlab.escape_text(_p["name"]) size _fs color "#ffffff" xminimum int(_pw * 0.30)
+                                            text _p["display"] size _fs color "#ffd479" xminimum int(_pw * 0.20) substitute False
+                                            if _p["editable"] and _p["type"] in ("int", "float"):
+                                                textbutton "-1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], -1)
+                                                textbutton "+1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 1)
+                                                textbutton "+10" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 10)
+                                                textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                            elif _p["editable"] and _p["type"] == "bool":
+                                                textbutton "toggle" text_size _fs_small action Function(modlab._ui, "ask_persistent_toggle", _p["name"])
+                                            elif _p["editable"] and _p["type"] == "str":
+                                                textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                            else:
+                                                text "read-only" size _fs_small color "#8a94a6"
+                                    if not modlab.safe_persistent_entries(_s["search"]):
+                                        text "No persistent variables found." size _fs color "#8a94a6"
+                            vbar value YScrollValue("modlab_persistent")
+
                 elif _s["tab"] == "config":
                     vbox:
                         spacing int(12 * _scale)
@@ -1392,12 +1980,20 @@ screen modlab_overlay():
             padding (26, 22)
             vbox:
                 spacing 16
-                text ("Jump to label " + _s["confirm"]["label"] + "?") size _fs color "#ffffff" substitute False
-                text "A save backup is made first. The story continues from that label." size _fs_small color "#9fd8c9"
-                hbox:
-                    spacing 16
-                    textbutton "Yes, jump" text_size _fs action Function(modlab._ui, "confirm_yes")
-                    textbutton "No" text_size _fs action Function(modlab._ui, "confirm_no")
+                if _s["confirm"].get("action") == "persistent":
+                    text ("Set persistent." + _s["confirm"]["name"] + " from " + str(_s["confirm"]["old"]) + " to " + str(_s["confirm"]["new"]) + "?") size _fs color "#ffffff" substitute False
+                    text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup is made first.") size _fs_small color "#ff9d7a" substitute False
+                    hbox:
+                        spacing 16
+                        textbutton ("Yes, continue" if _s["confirm"]["step"] == 1 else "Yes, apply") text_size _fs action Function(modlab._ui, "confirm_yes")
+                        textbutton "No" text_size _fs action Function(modlab._ui, "confirm_no")
+                else:
+                    text ("Jump to label " + _s["confirm"]["label"] + "?") size _fs color "#ffffff" substitute False
+                    text "A save backup is made first. The story continues from that label." size _fs_small color "#9fd8c9"
+                    hbox:
+                        spacing 16
+                        textbutton "Yes, jump" text_size _fs action Function(modlab._ui, "confirm_yes")
+                        textbutton "No" text_size _fs action Function(modlab._ui, "confirm_no")
 
 style modlab_button_text:
     color "#ffffff"
