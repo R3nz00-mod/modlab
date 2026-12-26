@@ -1,9 +1,9 @@
-# zz_diag.rpy - Diagnostico universal Ren'Py (ModLab)
-# Uso: soltar na pasta game/ de qualquer jogo Ren'Py e abrir o jogo.
-# Gera diag_modlab.json na pasta do jogo e na pasta de saves.
-# Botao DIAG no canto superior direito gera de novo (ex.: depois de carregar save).
-# Sem rede. So leitura: nao altera variavel, save nem arquivo do jogo.
-# Para remover: apagar zz_diag.rpy e zz_diag.rpyc.
+# zz_diag.rpy - Universal Ren'Py diagnostic (ModLab)
+# Usage: drop into any Ren'Py game's game/ folder and open the game.
+# Writes diag_modlab.json to the game folder and the save folder.
+# DIAG button (top right) or Alt+D regenerates it (e.g. after loading).
+# No network. Read-only: never changes variables, saves or game files.
+# To remove: delete zz_diag.rpy and zz_diag.rpyc.
 
 init -999 python in diaglab:
     import json as _json
@@ -15,7 +15,7 @@ init -999 python in diaglab:
     import renpy.exports as _exports
     import renpy.store as _store
 
-    VERSION = "1.1"
+    VERSION = "1.2"
     _done_auto = [False]
 
     def _safe(fn, default=None):
@@ -48,9 +48,15 @@ init -999 python in diaglab:
 
     def _short(value, limit=120):
         try:
-            text = repr(value)
+            kind = _type_name(value)
+            if kind in ("list", "dict", "set"):
+                text = "%s[%d]" % (kind, len(value))
+            elif kind == "str" and len(value) > limit:
+                text = repr(value[:limit] + "...")
+            else:
+                text = repr(value)
         except Exception:
-            return "<erro ao ler>"
+            return "<read error>"
         if len(text) > limit:
             text = text[:limit] + "..."
         return text
@@ -64,7 +70,7 @@ init -999 python in diaglab:
             keys = _safe(lambda: sorted([str(k) for k in value.keys()])[:80], [])
             info["keys"] = keys
             info["size"] = _safe(lambda: len(value), None)
-            # Amostra: subchaves dos primeiros valores dict (ex.: char_stats)
+            # Sample: subkeys of the first dict values (e.g. char_stats)
             sample = {}
             for key in keys[:12]:
                 sub = _safe(lambda k=key: value.get(k), None)
@@ -103,7 +109,7 @@ init -999 python in diaglab:
                                      "StoreModule", "MultiPersistent"):
                 continue
             result[name] = _safe(lambda v=value: _describe(v),
-                                 {"type": "erro"})
+                                 {"type": "error"})
         return result
 
     def _persistent_vars():
@@ -116,7 +122,7 @@ init -999 python in diaglab:
             if name.startswith("_"):
                 continue
             result[name] = _safe(lambda v=value: _describe(v),
-                                 {"type": "erro"})
+                                 {"type": "error"})
         return result
 
     def _menus():
@@ -176,6 +182,8 @@ init -999 python in diaglab:
             "screens": _safe(lambda: sorted(
                 __import__("renpy.display.screen",
                            fromlist=["screen"]).screens.keys()), []),
+            # Empty can mean "registry not visible in this environment"
+            # (seen on Ren'Py 8.5/JoiPlay), not "game has no screens".
             "store_vars": _store_vars(),
             "persistent_vars": _persistent_vars(),
             "menus": _menus(),
@@ -208,17 +216,19 @@ init -999 python in diaglab:
         return written
 
     def write_and_notify():
+        _install_overlay()
         try:
             written = write()
-            msg = "Diagnostico salvo: " + (written[0] if written else "FALHOU")
+            msg = "Diagnostic saved: " + (written[0] if written else "FAILED")
         except Exception:
-            msg = "Diagnostico falhou: " + _tb.format_exc()[-300:]
+            msg = "Diagnostic failed: " + _tb.format_exc()[-300:]
         _safe(lambda: _exports.notify(msg))
-        # Retorno SEMPRE None: retorno de Function vira retorno da interacao
-        # e um menu de choice interpreta como indice da opcao.
+        # ALWAYS returns None: a Function return value becomes the interaction
+        # result, and an open choice menu reads it as the option index.
         return None
 
     def _auto():
+        _install_overlay()
         if _done_auto[0]:
             return
         _done_auto[0] = True
@@ -227,11 +237,15 @@ init -999 python in diaglab:
         except Exception:
             pass
 
-    try:
-        if "diaglab_overlay" not in _config.overlay_screens:
-            _config.overlay_screens.append("diaglab_overlay")
-    except Exception:
-        pass
+    def _install_overlay():
+        try:
+            screens = _config.overlay_screens
+            if "diaglab_overlay" not in screens:
+                screens.append("diaglab_overlay")
+        except Exception:
+            pass
+
+    _install_overlay()
     try:
         if _auto not in _config.start_callbacks:
             _config.start_callbacks.append(_auto)
