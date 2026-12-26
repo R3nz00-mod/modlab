@@ -1,5 +1,5 @@
 # ModLab Universal - universal Ren'Py cheat (Laboratorio de Mods)
-# Stage 4: nested editing (minimal safe) + persistent (Lab only).
+# Stage 5: walkthrough overlay (read-only) + Android keyboard refocus.
 # Clean-room original code, no network, no embedded fonts.
 # Ren'Py 7 (Python 2) and 8 (Python 3) compatible: no f-strings.
 # Drop this file into a game's game/ folder. Button MODLAB or Alt+M.
@@ -12,6 +12,8 @@ default _modlab_editing = None
 default _modlab_edit_text = ""
 default _modlab_confirm = None
 default _modlab_msg = ""
+default _modlab_search_editing = False
+default _modlab_edit_input = True
 
 init 999 python in modlab:
     import ast as _ast
@@ -47,7 +49,7 @@ init 999 python in modlab:
     _SET = _builtins.set
     _TUPLE = _builtins.tuple
 
-    VERSION = "0.4.0"
+    VERSION = "0.5.0"
 
     # State lives outside the store: never saved, never rolled back.
     _state = _sys.modules.get("_modlab_state")
@@ -63,6 +65,7 @@ init 999 python in modlab:
             "show_button": True,
             "show_watch": True,
             "auto_backup": True,
+            "walkthrough": True,
             "mode": "lab",  # "lab" (everything) or "player" (known stats)
         }
     if not hasattr(_state, "backup_done"):
@@ -85,6 +88,10 @@ init 999 python in modlab:
         _state.expanded = set()
     if not hasattr(_state, "edit_snapshot"):
         _state.edit_snapshot = None
+    if not hasattr(_state, "walk_cache"):
+        _state.walk_cache = {}
+    if not hasattr(_state, "wt_sig"):
+        _state.wt_sig = None
     if not hasattr(_state, "context_id"):
         _state.context_id = "ctx-0-%d" % id(_state)
 
@@ -230,7 +237,7 @@ init 999 python in modlab:
                                      if isinstance(w, _STRING_TYPES)])
             if isinstance(data.get("settings"), _DICT):
                 saved = data["settings"]
-                for key in ("show_button", "show_watch", "auto_backup"):
+                for key in ("show_button", "show_watch", "auto_backup", "walkthrough"):
                     if isinstance(saved.get(key), bool):
                         _state.settings[key] = saved[key]
                 mode = saved.get("mode")
@@ -254,12 +261,14 @@ init 999 python in modlab:
                 "show_button": bool(s.get("show_button", True)),
                 "show_watch": bool(s.get("show_watch", True)),
                 "auto_backup": bool(s.get("auto_backup", True)),
+                "walkthrough": bool(s.get("walkthrough", True)),
                 "mode": s.get("mode") if s.get("mode") in ("lab", "player")
                         else "lab",
             }
         except Exception:
             return {"show_button": True, "show_watch": True,
-                    "auto_backup": True, "mode": "lab"}
+                    "auto_backup": True, "walkthrough": True,
+                    "mode": "lab"}
 
     # ---------- discovery and classification ----------
 
@@ -1071,7 +1080,8 @@ init 999 python in modlab:
         "undo", "clear_history", "toggle_setting", "set_setting",
         "make_backup", "export_diagnostic", "toggle_expand",
         "ask_persistent_add", "ask_persistent_toggle",
-        "begin_persistent_edit",
+        "begin_persistent_edit", "focus_search", "blur_search",
+        "toggle_edit_input", "wt_tick",
     ])
 
     def _ui(name, *args):
@@ -1086,7 +1096,7 @@ init 999 python in modlab:
         except Exception as e:
             # Control-flow exceptions are not errors: renpy.jump() works by
             # raising JumpException. Swallowing it here silently killed
-            # the Labels jump in real games (found in WTHI test).
+            # the Labels jump in real games (found in a real-game test).
             if type(e).__name__ in ("JumpException", "JumpOutException",
                                     "CallException", "ReturnException",
                                     "QuitException", "FullRestartException",
@@ -1231,6 +1241,7 @@ init 999 python in modlab:
 
     def begin_edit(path):
         store._modlab_editing = path
+        store._modlab_edit_input = True
         try:
             value = get_path(path)
             store._modlab_edit_text = str(value)
@@ -1253,6 +1264,7 @@ init 999 python in modlab:
             _restart()
             return
         store._modlab_editing = "persistent:" + name
+        store._modlab_edit_input = True
         store._modlab_edit_text = str(attrs[name])
         _set_msg("")
         _restart()
@@ -1446,7 +1458,7 @@ init 999 python in modlab:
 
     def set_setting(key, value):
         _ensure_state()
-        if key in ("show_button", "show_watch", "auto_backup"):
+        if key in ("show_button", "show_watch", "auto_backup", "walkthrough"):
             value = bool(value)
         elif key == "mode" and value not in ("lab", "player"):
             return
@@ -1470,6 +1482,24 @@ init 999 python in modlab:
         store._modlab_search = ""
         _restart()
 
+    # Android keyboard: hiding the IME leaves the Ren'Py input "active"
+    # with no way to reopen it by tapping. Destroying and recreating the
+    # input displayable is the fix, so search/edit inputs only exist
+    # while their editing flag is on: Done destroys, Search recreates
+    # (two separate taps, never off+on inside one action).
+    def focus_search():
+        store._modlab_search_editing = True
+        _restart()
+
+    def blur_search():
+        store._modlab_search_editing = False
+        _restart()
+
+    def toggle_edit_input():
+        store._modlab_edit_input = not bool(
+            getattr(store, "_modlab_edit_input", True))
+        _restart()
+
     def yes_no_label(prefix, value):
         return prefix + ("Yes" if value else "No")
 
@@ -1488,7 +1518,8 @@ init 999 python in modlab:
     def ui_state():
         state = {"open": False, "tab": "vars", "search": "", "group": "All",
                  "editing": None, "editing_label": "", "edit_text": "",
-                 "confirm": None, "msg": ""}
+                 "confirm": None, "msg": "",
+                 "search_editing": False, "edit_input": True}
         try:
             _ensure_state()
             if isinstance(getattr(store, "_modlab_open", False), bool):
@@ -1537,6 +1568,10 @@ init 999 python in modlab:
                 state["confirm"] = confirm
             elif confirm is not None:
                 store._modlab_confirm = None
+            state["search_editing"] = bool(
+                getattr(store, "_modlab_search_editing", False))
+            state["edit_input"] = bool(
+                getattr(store, "_modlab_edit_input", True))
             msg = getattr(store, "_modlab_msg", "")
             if isinstance(msg, _STRING_TYPES):
                 state["msg"] = msg
@@ -1619,6 +1654,268 @@ init 999 python in modlab:
             _set_msg("Diagnostic export failed: no writable folder.")
         _restart()
         return path
+
+
+    # ---------- walkthrough overlay (read-only, no wrapper) ----------
+    # Design choice (Claude review over the GPT wrapper): never touch
+    # store.menu or choice texts. The overlay only READS the showing
+    # "choice" screen plus the current AST Menu node; each screen item's
+    # action.value is the AST item index, so hidden/conditional choices
+    # cannot shift annotations. Custom screens, NVL and call-screen
+    # choices simply show nothing. Ambiguous or unknown => no annotation
+    # for that item. The game menu is preserved by construction.
+
+    def _wt_literal(node):
+        # Numeric/bool/str literal value or None sentinel tuple.
+        try:
+            if isinstance(node, _ast.Num):
+                return (True, node.n)
+            if isinstance(node, _ast.UnaryOp) and isinstance(
+                    node.op, (_ast.USub, _ast.UAdd)):
+                ok, val = _wt_literal(node.operand)
+                if ok and isinstance(val, (int, float)) \
+                        and not isinstance(val, bool):
+                    return (True, -val if isinstance(node.op, _ast.USub)
+                            else val)
+                return (False, None)
+            if isinstance(node, _ast.Name):
+                if node.id in ("True", "False", "None"):
+                    return (True, {"True": True, "False": False,
+                                   "None": None}[node.id])
+                return (False, None)
+            if isinstance(node, _ast.Str):
+                return (True, node.s)
+            const = getattr(_ast, "Constant", None)
+            if const is not None and isinstance(node, const):
+                if isinstance(node.value, (bool, int, float)) or \
+                        node.value is None or \
+                        isinstance(node.value, _STRING_TYPES):
+                    return (True, node.value)
+        except Exception:
+            pass
+        return (False, None)
+
+    def _wt_target(node):
+        # Dotted path for Name/Attribute/literal-subscript, else None.
+        try:
+            if isinstance(node, _ast.Name):
+                return node.id
+            if isinstance(node, _ast.Attribute):
+                base = _wt_target(node.value)
+                return base + "." + node.attr if base else None
+            if isinstance(node, _ast.Subscript):
+                base = _wt_target(node.value)
+                if not base:
+                    return None
+                sl = node.slice
+                index = getattr(sl, "value", sl)  # py2 Index wrapper
+                ok, val = _wt_literal(index)
+                if ok and isinstance(val, _STRING_TYPES):
+                    return base + "." + val
+                if ok and isinstance(val, _INT_TYPES) \
+                        and not isinstance(val, bool):
+                    return base + "[" + str(val) + "]"
+        except Exception:
+            pass
+        return None
+
+    def _wt_fmt_value(val):
+        if isinstance(val, bool) or val is None:
+            return str(val)
+        if isinstance(val, float):
+            return ("%g" % val)
+        if isinstance(val, _STRING_TYPES):
+            text = val if len(val) <= 18 else val[:17] + "~"
+            return "'" + text + "'"
+        return str(val)
+
+    def _wt_python_effects(source, conditional, effects, state):
+        try:
+            tree = _ast.parse(source)
+        except Exception:
+            state["unknown"] = True
+            return
+        for node in tree.body:
+            try:
+                _wt_py_node(node, conditional, effects, state)
+            except Exception:
+                state["unknown"] = True
+
+    def _wt_py_node(node, conditional, effects, state):
+        prefix = "maybe " if conditional else ""
+        if isinstance(node, _ast.AugAssign):
+            target = _wt_target(node.target)
+            ok, val = _wt_literal(node.value)
+            if target and ok and isinstance(val, (int, float)) \
+                    and not isinstance(val, bool) \
+                    and isinstance(node.op, (_ast.Add, _ast.Sub)):
+                amount = val if isinstance(node.op, _ast.Add) else -val
+                sign = "+" if amount >= 0 else "-"
+                effects.append(prefix + target + " " + sign
+                               + _wt_fmt_value(abs(amount)))
+            else:
+                state["unknown"] = True
+            return
+        if isinstance(node, _ast.Assign) and len(node.targets) == 1:
+            target = _wt_target(node.targets[0])
+            ok, val = _wt_literal(node.value)
+            if target and ok:
+                effects.append(prefix + target + " = "
+                               + _wt_fmt_value(val))
+            else:
+                state["unknown"] = True
+            return
+        if isinstance(node, _ast.If):
+            for sub in node.body + node.orelse:
+                _wt_py_node(sub, True, effects, state)
+            return
+        if isinstance(node, (_ast.For, _ast.While)):
+            for sub in node.body:
+                _wt_py_node(sub, True, effects, state)
+            return
+        if isinstance(node, _ast.Expr):
+            # A bare call: effect unknown, never executed or guessed.
+            state["unknown"] = True
+            return
+        if isinstance(node, (_ast.Pass, _ast.Import, _ast.ImportFrom)):
+            return
+        state["unknown"] = True
+
+    def _wt_block_effects(block, conditional, effects, state, depth):
+        if not block or depth > 6:
+            return
+        for stmt in block:
+            try:
+                name = type(stmt).__name__
+                if name == "Python":
+                    code = getattr(stmt, "code", None)
+                    source = getattr(code, "source", None) if code else None
+                    if source:
+                        _wt_python_effects(source, conditional,
+                                           effects, state)
+                    else:
+                        state["unknown"] = True
+                elif name == "If":
+                    for entry in getattr(stmt, "entries", []) or []:
+                        _wt_block_effects(entry[1], True, effects,
+                                          state, depth + 1)
+                elif name == "While":
+                    _wt_block_effects(getattr(stmt, "block", None), True,
+                                      effects, state, depth + 1)
+                elif name in ("Jump", "Call", "Menu"):
+                    # Downstream effects are not claimed.
+                    state["unknown"] = True
+                else:
+                    sub = getattr(stmt, "block", None)
+                    if isinstance(sub, (_LIST, _TUPLE)) and sub and \
+                            type(sub[0]).__name__ not in ("Say",):
+                        _wt_block_effects(sub, conditional, effects,
+                                          state, depth + 1)
+            except Exception:
+                state["unknown"] = True
+
+    def choice_effects(block):
+        """Static annotation strings for one choice block (read-only)."""
+        effects = []
+        state = {"unknown": False}
+        try:
+            _wt_block_effects(block, False, effects, state, 0)
+        except Exception:
+            return []
+        seen = []
+        for effect in effects:
+            if effect not in seen:
+                seen.append(effect)
+        shown = seen[:5]
+        if len(seen) > 5:
+            shown.append("+" + str(len(seen) - 5) + " more")
+        if state["unknown"] and shown:
+            shown.append("?")
+        return shown
+
+    def _wt_node_effects(node):
+        key = getattr(node, "name", None)
+        cache_key = key if isinstance(key, _TUPLE) else id(node)
+        cached = _state.walk_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        result = []
+        for item in getattr(node, "items", []) or []:
+            try:
+                if len(item) > 2 and item[2]:
+                    result.append(choice_effects(item[2]))
+                else:
+                    result.append([])
+            except Exception:
+                result.append([])
+        if len(_state.walk_cache) > 512:
+            _state.walk_cache.clear()
+        _state.walk_cache[cache_key] = result
+        return result
+
+    def walkthrough_lines():
+        """[(choice_text, annotation)] for the showing choice menu.
+
+        Read-only: any doubt at all returns [] and the game is untouched.
+        """
+        try:
+            if not safe_settings().get("walkthrough", True):
+                return []
+            if ui_state()["open"]:
+                return []
+            screen = _exports.get_screen("choice")
+            if screen is None:
+                return []
+            # context().current is the node NAME (tuple); look it up.
+            node = renpy.game.script.lookup(
+                renpy.game.context().current)
+            if type(node).__name__ != "Menu":
+                return []
+            items = _exports.get_screen_variable("items", "choice")
+            if not isinstance(items, (_LIST, _TUPLE)):
+                return []
+            effects_by_index = _wt_node_effects(node)
+            lines = []
+            for item in items:
+                try:
+                    caption = item[0]
+                    action = item[1] if len(item) > 1 else None
+                    if action is None or not isinstance(
+                            caption, _STRING_TYPES):
+                        continue  # caption, not a choice
+                    index = getattr(action, "value", None)
+                    if not isinstance(index, _INT_TYPES) \
+                            or isinstance(index, bool):
+                        continue
+                    if index < 0 or index >= len(effects_by_index):
+                        continue
+                    effects = effects_by_index[index]
+                    if not effects:
+                        continue
+                    text = caption
+                    # Strip simple text tags for the reference label.
+                    text = _re.sub(r"\{[^}]*\}", "", text)
+                    text = text.replace("[[", "[").replace("{{", "{")
+                    if len(text) > 42:
+                        text = text[:41] + "~"
+                    lines.append((text, ", ".join(effects)))
+                except Exception:
+                    continue
+            return lines[:8]
+        except Exception:
+            return []
+
+    def wt_tick():
+        # Overlay screens are not re-evaluated when a menu opens, so a
+        # timer polls the annotation signature and only restarts the
+        # interaction when it actually changed.
+        try:
+            sig = tuple(walkthrough_lines())
+            if sig != _state.wt_sig:
+                _state.wt_sig = sig
+                _restart()
+        except Exception:
+            pass
 
     # ---------- panel and hooks ----------
 
@@ -1723,6 +2020,9 @@ screen modlab_overlay():
 
     key "alt_K_m" action Function(modlab._ui, "toggle_panel")
 
+    if not _s["open"] and _settings.get("walkthrough", True):
+        timer 0.3 repeat True action Function(modlab._ui, "wt_tick")
+
     if _settings.get("show_button", True):
         textbutton "MODLAB":
             align (0.0, 0.0)
@@ -1738,6 +2038,21 @@ screen modlab_overlay():
                 spacing 2
                 for _w in modlab.watch_entries():
                     text (_w["path"] + ": " + _w["display"]) size _fs_small color "#9fd8c9" substitute False
+
+    if not _s["open"]:
+        $ _wt_lines = modlab.walkthrough_lines()
+        if _wt_lines:
+            frame:
+                align (0.0, 1.0)
+                xoffset 12
+                yoffset -12
+                background "#101418cc"
+                padding (14, 10)
+                vbox:
+                    spacing 2
+                    text "Walkthrough" size _fs_small color "#2ef2a0"
+                    for _wt_text, _wt_ann in _wt_lines:
+                        text (_wt_text + "  " + chr(91) + _wt_ann + chr(93)) size _fs_small color "#ffffff" substitute False
 
     if _s["open"]:
         frame:
@@ -1764,7 +2079,11 @@ screen modlab_overlay():
                 hbox:
                     spacing 10
                     text "Search:" size _fs color "#ffffff"
-                    input value VariableInputValue("_modlab_search") color "#ffd479" size _fs xminimum int(_pw * 0.38)
+                    if _s["search_editing"]:
+                        input value VariableInputValue("_modlab_search") color "#ffd479" size _fs xminimum int(_pw * 0.38)
+                        textbutton "Done" text_size _fs_small action Function(modlab._ui, "blur_search")
+                    else:
+                        textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") text_size _fs action Function(modlab._ui, "focus_search")
                     textbutton "clear" text_size _fs_small action Function(modlab._ui, "clear_search")
                 if _s["msg"]:
                     text _s["msg"] size _fs_small color "#ffd479" substitute False
@@ -1800,7 +2119,11 @@ screen modlab_overlay():
                         hbox:
                             spacing 10
                             text ("Edit " + _s["editing_label"] + ":") size _fs color "#ffffff" substitute False
-                            input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
+                            if _s["edit_input"]:
+                                input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
+                                textbutton "Hide keyboard" text_size _fs_small action Function(modlab._ui, "toggle_edit_input")
+                            else:
+                                textbutton modlab.escape_text(_s["edit_text"] if _s["edit_text"] else "tap to edit") text_size _fs action Function(modlab._ui, "toggle_edit_input")
                             textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
                             textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
                     side "c r":
@@ -1928,7 +2251,11 @@ screen modlab_overlay():
                             hbox:
                                 spacing 10
                                 text ("Edit " + _s["editing_label"] + ":") size _fs color "#ffffff" substitute False
-                                input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
+                                if _s["edit_input"]:
+                                    input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
+                                    textbutton "Hide keyboard" text_size _fs_small action Function(modlab._ui, "toggle_edit_input")
+                                else:
+                                    textbutton modlab.escape_text(_s["edit_text"] if _s["edit_text"] else "tap to edit") text_size _fs action Function(modlab._ui, "toggle_edit_input")
                                 textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
                                 textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
                         side "c r":
@@ -1966,6 +2293,7 @@ screen modlab_overlay():
                         textbutton modlab.escape_text(modlab.yes_no_label("Show MODLAB button: ", _settings.get("show_button"))) text_size _fs action Function(modlab._ui, "toggle_setting", "show_button")
                         textbutton modlab.escape_text(modlab.yes_no_label("Watch in screen corner: ", _settings.get("show_watch"))) text_size _fs action Function(modlab._ui, "toggle_setting", "show_watch")
                         textbutton modlab.escape_text(modlab.yes_no_label("Auto-backup before first edit: ", _settings.get("auto_backup"))) text_size _fs action Function(modlab._ui, "toggle_setting", "auto_backup")
+                        textbutton modlab.escape_text(modlab.yes_no_label("Walkthrough annotations: ", _settings.get("walkthrough"))) text_size _fs action Function(modlab._ui, "toggle_setting", "walkthrough")
                         textbutton modlab.escape_text(modlab.mode_label()) text_size _fs action Function(modlab._ui, "set_setting", "mode", "player" if _settings.get("mode") == "lab" else "lab")
                         textbutton "Back up save now" text_size _fs action Function(modlab._ui, "make_backup")
                         textbutton "Export diagnostic (JSON)" text_size _fs action Function(modlab._ui, "export_diagnostic")

@@ -3,6 +3,16 @@
 All notable changes to ModLab Universal. Testing phase: expect bugs,
 back up your saves, and never overwrite a good save while testing.
 
+## 0.5.0 — 2026-12-26
+- Walkthrough overlay: read-only annotations of detectable choice
+  effects, matched by AST item index so hidden choices cannot shift
+  them. No menu wrapper and no choice-text changes; conditional
+  effects are marked `maybe`, jump/call/function effects are not
+  guessed. Toggle in Config (on by default).
+- Android keyboard: search and edit inputs are destroyed/recreated by
+  explicit Done/Search and Hide/Show keyboard buttons, so the keyboard
+  can be reopened after being hidden.
+
 ## 0.4.0 — 2026-12-26
 - Nested editing: expandable tree in the Variables tab. Only simple leaf
   values reached by string keys through exact `RevertableDict` containers

@@ -10,8 +10,7 @@ instead of breaking the game.
 >
 > This project is in a **testing phase** and is **not a stable release**.
 > There may be bugs, errors, crashes and unexpected behavior depending on
-> the game, the Ren'Py version and the environment (PC, JoiPlay,
-> DroidDeck, etc.).
+> the game, the Ren'Py version and the environment.
 >
 > **It can corrupt saves.** Before using it in any game:
 >
@@ -27,8 +26,7 @@ instead of breaking the game.
 
 ## Current version
 
-- `zz_modlab.rpy` — **0.4.0** (nested editing minimal-safe + Persistent
-  tab Lab-only; core proven in real Ren'Py games)
+- `zz_modlab.rpy` — **0.5.0** (walkthrough overlay + keyboard refocus; tested in Ren'Py games)
 - `zz_diag.rpy` — **1.2** (universal diagnostic, read-only)
 
 ## What it does
@@ -43,6 +41,9 @@ shortcut:
   menus: an integer named like a character (e.g. `Katie`) that choices
   change often is grouped under Relationship and found by searching
   `love`, `relationship` or `character`.
+- **Walkthrough**: read-only overlay annotating detectable choice
+  effects (e.g. `[Katie +3]`). It never touches the game's menu;
+  unknown or ambiguous effects are simply not shown. Toggle in Config.
 - **Watch**: pinned variables show in the corner of the screen in game.
 - **Labels**: searchable label list, current label tracked, jump with
   confirmation and a backup first.
@@ -58,7 +59,8 @@ shortcut:
 - **History**: every edit recorded, with undo; history, pins and settings
   persist between sessions in `modlab.json` in the save folder. Undo is
   blocked for edits from another save/session and for type mismatches.
-- **Config**: show button, show watch, auto-backup, Lab/Player mode,
+- **Config**: show button, show watch, auto-backup, walkthrough
+  annotations, Lab/Player mode,
   manual save backup and JSON diagnostic export.
 - Automatic backup by **file copy** of the newest save before the first
   edit of a session (never an engine save in the middle of an
@@ -92,12 +94,5 @@ remove, delete `zz_diag.rpy` and `zz_diag.rpyc`.
 
 ## Development status
 
-- Stages 0 (API prototype), 1 (core) and 3 (automatic profile) done and
-  proven in a synthetic project: clean lint on Ren'Py SDK 8.6.2,
-  self-test 50/50, label jump in a separate process, screenshots of all
-  five tabs in landscape and portrait.
-- Core proven in real Ren'Py games;
-  0.3.0 itself still needs a real-game test round.
-- Not done yet: automatic walkthrough annotations on choices, nested
-  dictionary editing, `persistent` editing, new visual design, and proven
-  Ren'Py 7 compatibility.
+- Tested in Ren'Py games; still a testing phase, not a stable release.
+- Not done yet: new visual design and proven Ren'Py 7 compatibility.
