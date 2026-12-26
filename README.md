@@ -79,17 +79,3 @@ apague `zz_diag.rpy` e `zz_diag.rpyc`.
   pacote V1 fechado, walkthrough automático nas choices, edição de
   dicionário aninhado, edição de `persistent` e compatibilidade provada
   com Ren'Py 7.
-- Detalhes em `docs/PLANO-V1.md`, `docs/ETAPA0-RESULTADO.md` e
-  `docs/ETAPA1-RESULTADO.md`. Harness de teste em `testes/script-teste.rpy`.
-
-## Lições de compatibilidade (não regredir)
-
-- Nunca usar interpolação `[expressão]` em texto de tela: quebra em Ren'Py
-  mais antigo. Montar texto por concatenação.
-- Ação de tela (botão de overlay) **nunca retorna valor**: o retorno vira
-  retorno da interação e um menu de choice aberto embaixo interpreta como
-  índice da opção, derrubando o jogo.
-- Backup de save por cópia de arquivo, nunca `renpy.save()` durante a
-  interação/menu.
-- `list`/`dict`/`set` no script Ren'Py são as versões revertable; comparar
-  com os tipos builtin ao validar dados vindos de JSON.
