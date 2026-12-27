@@ -8,11 +8,11 @@
 
 One open `.rpy` file. No network, no embedded fonts, no external assets.
 
-![Version](https://img.shields.io/badge/version-0.10.8-2ef2a0?style=flat-square)
-![Status](https://img.shields.io/badge/status-stable-2ef2a0?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.10.8-0f766e?style=flat-square)
+![Status](https://img.shields.io/badge/status-stable-0f766e?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
-![License](https://img.shields.io/badge/license-Apache--2.0-2ef2a0?style=flat-square)
+![License](https://img.shields.io/badge/license-Apache--2.0-0f766e?style=flat-square)
 
 </div>
 
