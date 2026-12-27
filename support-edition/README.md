@@ -4,6 +4,13 @@ Same stable cheat panel and same version number as the Standard
 Edition in the repository root. This edition is focused on when
 something goes wrong.
 
+It includes the same Gallery as Standard: native-gallery unlock
+first, ModLab fallback gallery/replay when no safe native gallery
+is proven, spoiler guard on by default, and experimental replay
+limits. The 0.10.8 Support release also includes `zz_diag.rpy`;
+note its JSON is not sanitized (values and local paths), unlike
+the support bundle below.
+
 Extra tools, in **Config > AI support bundle**:
 
 - Preview a sanitized support bundle before sharing it.

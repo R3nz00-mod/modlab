@@ -2,7 +2,7 @@
 
 Universal Ren'Py cheat panel. One open zz_modlab.rpy file, no network,
 no external assets, no embedded fonts, game font only, normal-size
-values, no animations. Python 2/3 compatible. Hub navigation with
+values, no animations. Designed for Python 2/3; Ren'Py 7 compatibility is not yet proven on a real game. Hub navigation with
 dedicated section screens; Gallery tries the game's native gallery
 first and falls back to a ModLab scene/image gallery with replay.
 Variables editing is tap-only with a x1/x10/x100/x1000 step
@@ -25,3 +25,4 @@ Safety rules for helpers:
 - Backup is by save-file copy, never renpy.save during interaction.
 - Unknown walkthrough effects stay unknown; never guess deltas.
 - Labels jump is not a promised feature.
+- zz_diag.rpy JSON is not sanitized: values and local paths; warn before sharing.

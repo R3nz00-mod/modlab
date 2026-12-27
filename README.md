@@ -29,12 +29,15 @@ One open `.rpy` file. No network, no embedded fonts, no external assets.
 | --- | --- | --- | --- |
 | **Standard Edition** | `zz_modlab.rpy` | **0.10.8 stable** | Normal use |
 | **Support Edition** | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) | **0.10.8 stable** | Same panel, focused on when something goes wrong: sanitized AI support bundle with preview/copy/save, captured ModLab errors and error codes |
-| Diagnostic | `zz_diag.rpy` | 1.2 | Standalone read-only diagnostic |
+| Diagnostic | `zz_diag.rpy` | 1.2 | Standalone diagnostic (JSON not sanitized) |
 
 Both editions are stable, share the same version number and cheat
 panel, and differ only in the Support Edition's extra support tools.
-Install only one at a time. See [`SUPPORT.md`](SUPPORT.md) for help
-and the FAQ. Older
+Install only one at a time. Download the current builds from the
+[0.10.8 Standard release](https://github.com/yFaeelzeen/modlab/releases/tag/v0.10.8)
+or the [0.10.8 Support release](https://github.com/yFaeelzeen/modlab/releases/tag/v0.10.8-support)
+(both include `zz_diag.rpy`), or browse [all releases](https://github.com/yFaeelzeen/modlab/releases).
+See [`SUPPORT.md`](SUPPORT.md) for help and the FAQ. Older
 builds live in [`versions/`](versions/) and are unstable testing-phase
 versions, kept for reference and download only.
 
@@ -49,14 +52,14 @@ the section title.
 | Area | What you get |
 | --- | --- |
 | **Variables** | Automatic discovery and search, grouped into Money, Relationship, Time, Progress, Flags, Text and Other. Type-validated tap editing: -10 / -1 / +1 / +10 with a x1 / x10 / x100 / x1000 step multiplier, boolean toggle, exact value and text. The list drag-scrolls with a finger. Character stats are detected from choice menus and grouped under Relationship. |
-| **Nested variables** | Containers expand lazily. Only simple leaves reached by string keys through exact Ren'Py `RevertableDict`s are editable; lists, objects, plain dicts and define roots expand read-only. Cycles and truncation are shown in place. |
+| **Nested variables** | Containers expand lazily. Only simple leaves reached by string keys through exact Ren'Py `RevertableDict`s are editable, using the same tap buttons and step multiplier as top-level variables; lists, objects, plain dicts and define roots expand read-only. Cycles and truncation are shown in place. |
 | **Walkthrough** | A read-only legend listing every visible choice with its detectable effects, such as `[points +3]`, `[no change]`, `[unknown]` or `maybe ...`. Point functions with literal arguments are shown with their source, never as a promised delta. The game's menu is never touched. Corner legend by default; inline mode is experimental and falls back to the corner. |
 | **Watch** | Pin variables and watch their values live in the corner of the screen. |
 | **Labels** | Searchable label list with the current label tracked. |
 | **Gallery** | Native gallery first: detects Ren'Py `Gallery` objects, replay items and corroborated gallery-scene labels, then offers a previewed, two-step unlock. It does not temporarily loosen gallery conditions: it writes the proven seen/image/persistent-boolean targets, after a mandatory persistent-file backup, records a snapshot of the previous values, verifies the result and rolls back on failure. Restore writes back only targets still at the value ModLab applied; targets that diverged afterwards are kept. Paid/deluxe entries are excluded and unknown unlock functions are never called. If no safe native gallery is found, ModLab shows its own searchable, paginated scene/image gallery with spoiler guard (on by default) and confirmed replay. |
 | **Persistent** | Lab mode only. Top-level primitive values, internal `persistent._*` fields hidden, two-step confirmation and a versioned backup. Affects all saves. |
 | **History** | Every edit recorded, with undo. History, pins and settings persist in `modlab.json` in the save folder. |
-| **Config** | Button and watch visibility, auto-backup, walkthrough, Lab/Player mode, manual save backup and JSON diagnostic export. |
+| **Config** | Button and watch visibility, auto-backup, walkthrough on/off and position (corner/inline), Gallery spoiler guard, Lab/Player mode, manual save backup and JSON diagnostic export. |
 
 Gallery replay limits, stated plainly:
 
@@ -80,7 +83,19 @@ Safety built in:
 - If the canvas drawing ever fails, it falls back to plain surfaces.
 - Button hidden? Tap the top-left corner of the screen, or press Alt+M.
 
+## Screenshots
+
+| Hub | Variables | Gallery |
+| --- | --- | --- |
+| ![ModLab hub](assets/screenshots/hub.png) | ![ModLab Variables](assets/screenshots/variables.png) | ![ModLab Gallery](assets/screenshots/gallery.png) |
+
 ## Install
+
+Download `zz_modlab.rpy` from the
+[latest release](https://github.com/yFaeelzeen/modlab/releases/latest)
+(Standard), or from the
+[Support release](https://github.com/yFaeelzeen/modlab/releases/tag/v0.10.8-support)
+if you want the support tools. Install only one edition.
 
 - [ ] **Back up the game's save folder.** This step is not optional.
 - [ ] Drop `zz_modlab.rpy` into the game's `game/` folder.
@@ -109,12 +124,21 @@ Deleting only the `.rpy` leaves the compiled `.rpyc` loading.
 
 ## Diagnostic (`zz_diag.rpy`)
 
-A standalone, read-only fallback for games where the panel itself does
+A standalone fallback for games where the panel itself does
 not open. Drop it into the game's `game/` folder and open the game. It
 writes `diag_modlab.json` to the game and save folders with the game
 name and version, Ren'Py version, labels, variables, nested samples,
 `persistent` variables and every choice menu with file, line, condition
 and effects. The **DIAG** button, or **Alt+D**, regenerates it.
+
+It never changes variables or saves; the only files it writes are
+the diagnostic JSON copies.
+
+> [!WARNING]
+> **The diagnostic JSON is not sanitized.** It contains variable and
+> `persistent` **values** plus local game/save **paths**. Review it
+> before sharing and redact anything personal. This is different
+> from the Support Edition bundle, which is sanitized by design.
 
 Remove it by deleting `zz_diag.rpy` and `zz_diag.rpyc`. For most cases,
 the panel's own diagnostic export in Config is enough.

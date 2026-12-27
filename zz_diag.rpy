@@ -2,7 +2,11 @@
 # Usage: drop into any Ren'Py game's game/ folder and open the game.
 # Writes diag_modlab.json to the game folder and the save folder.
 # DIAG button (top right) or Alt+D regenerates it (e.g. after loading).
-# No network. Read-only: never changes variables, saves or game files.
+# No network. It never changes variables or saves; the only files it
+# writes are the diagnostic JSON copies.
+# Privacy: the JSON is NOT sanitized. It contains variable and
+# persistent values plus local game/save paths. Review it before
+# sharing, and redact anything personal.
 # To remove: delete zz_diag.rpy and zz_diag.rpyc.
 
 init -999 python in diaglab:

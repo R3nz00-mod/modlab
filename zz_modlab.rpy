@@ -1,9 +1,14 @@
-# ModLab Universal - universal Ren'Py cheat (Laboratorio de Mods)
-# Stage 9: black A3 theme (v0.8) + canvas technique from the notebook
-# proof: rounded surfaces/shadow, dark procedural texture (cached),
-# vector icons, instant panel. Game font only, values normal size.
-# Clean-room original code, no network, no embedded fonts.
-# Ren'Py 7 (Python 2) and 8 (Python 3) compatible: no f-strings.
+# ModLab Universal 0.10.8 - Standard Edition (stable)
+# Universal Ren'Py cheat panel: hub navigation, dedicated section
+# screens, Variables, walkthrough, Watch, Labels, Gallery unlocker
+# with native-gallery priority and ModLab fallback gallery/replay,
+# Persistent (Lab), History and Config. Tap-only editing with a
+# x1/x10/x100/x1000 step multiplier; no hold-to-repeat.
+# Black/mint theme drawn by code, game font only, normal-size values,
+# instant panel, no animations. Clean-room original code, no network,
+# no embedded fonts, no external assets.
+# Designed for Ren'Py 7 (Python 2) and 8 (Python 3): no f-strings.
+# Ren'Py 7 compatibility is not yet proven on a real game.
 # Drop this file into a game's game/ folder. Button MODLAB or Alt+M.
 # Button hidden in Config? Tap the top-left corner to reopen.
 

@@ -1,0 +1,17 @@
+# Internal design exploration: only the official logo files are published.
+assets/*
+!assets/modlab-logo-transparent.png
+!assets/modlab-logo-transparent.svg
+!assets/screenshots/
+!assets/screenshots/*.png
+
+# Game/runtime artifacts: never publish saves or diagnostics.
+*.save
+*.rpyc
+persistent
+traceback.txt
+log.txt
+diag_modlab.json
+modlab-diagnostic.json
+modlab.json
+modlab-support-*.md

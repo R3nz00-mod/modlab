@@ -12,6 +12,8 @@
 | Support Edition | `support-edition/zz_modlab.rpy` | Something went wrong and you want help, including from an AI |
 
 Both are stable and have the same version number and cheat panel.
+Both 0.10.8 releases also include the standalone `zz_diag.rpy`
+diagnostic.
 The Support Edition only adds support tools: recent ModLab actions,
 captured ModLab errors with a short error code, and a sanitized
 support bundle with preview, copy and save. Install only one edition
@@ -54,6 +56,29 @@ good save after editing until the game is checked.
 ### Keyboard will not reopen
 Use the explicit search/edit and Hide/Show keyboard buttons in the
 panel; Android may hide the keyboard without clearing Ren'Py focus.
+
+### Gallery says no game gallery was detected
+That means ModLab could not prove a safe native gallery mechanism,
+so it shows its own fallback gallery instead. Unknown unlock
+functions are never called, and paid/deluxe entries are excluded.
+
+### A gallery scene will not play, or stops early
+Fallback replay is experimental. A scene can be unavailable, stop
+at its boundary, or fail safely back to the Gallery. Back up saves
+and persistent data before replaying; replay can write persistent
+data the same way the game's own replay would.
+
+### What is the substitute name in Gallery replay?
+If a display name is missing from the current game state, ModLab
+may offer a substitute used only inside that replay. It is not
+saved to the game, but scene text and branching can differ from
+the real route. If a needed code/condition variable is missing,
+replay stays unavailable instead of inventing a value.
+
+### Is `zz_diag.rpy` safe to share?
+No, not blindly. Its JSON is not sanitized: it contains variable
+and persistent values plus local paths. Review and redact it first.
+The Support Edition bundle is the sanitized option.
 
 ### What should I send an AI?
 The support bundle, your description, whether it happens without

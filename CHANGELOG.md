@@ -3,7 +3,7 @@
 All notable changes to ModLab Universal. Back up your saves, and
 never overwrite a good save while testing.
 
-## 0.10.8 — Stable release: Gallery, hub screens, tap-only Variables
+## 0.10.8 — 2026-12-27 — Stable release: Gallery, hub screens, tap-only Variables
 
 - Variables is back to plain tap buttons, the version that worked
   cleanly on device: -10 / -1 / +1 / +10 apply exactly once per tap,
@@ -18,7 +18,7 @@ never overwrite a good save while testing.
   search beside the section title. Stable does not mean risk-free:
   back up saves first.
 
-## 0.10.7 — Gallery list space + Variables drag scroll
+## 0.10.7 — 2026-12-27 — Gallery list space + Variables drag scroll
 
 - Gallery is list-first again: status, count and page share one compact
   line, plan/last-replay details moved behind the "?" button, controls
@@ -34,7 +34,7 @@ never overwrite a good save while testing.
   scroll adjustment moving more than 8) cancels the pending tap/hold
   so the viewport drag wins.
 
-## 0.10.6 — Nested Character templates + replay end banner
+## 0.10.6 — 2026-12-27 — Nested Character templates + replay end banner
 
 - Replay preflight now scans Character name/prefix/suffix templates
   transitively: an outer Character named `[inner_char]` whose own name
@@ -47,7 +47,7 @@ never overwrite a good save while testing.
   stopped safely on error) saying you are back where you were in the
   game, with Watch again and OK buttons.
 
-## 0.10.5 — Hold stuck fix (real-device duplicate events)
+## 0.10.5 — 2026-12-27 — Hold stuck fix (real-device duplicate events)
 
 - Fixed a real JoiPlay runaway (`down,down,down,up_outside`): one
   tap could keep repeating and needed several outside taps to stop.
@@ -61,12 +61,12 @@ never overwrite a good save while testing.
   record hold id, time, button, local x/y, button w/h, source and
   pressed state.
 
-## 0.10.4 — Hold events and gallery replay recovery
+## 0.10.4 — 2026-12-27 — Hold events and gallery replay recovery
 
 - +/- buttons are now raw-event displayables (mouse/finger down/up/leave), so hold-to-repeat works with touch instead of depending on hover/screen key events. Tap applies once; holding repeats with gradual acceleration; release/leave/close stops. One history entry per hold. A step selector (x1/x10/x100/x1000) and a visible hold-event readout are included as fallback/diagnostic.
 - Gallery replay no longer ends on Ren'Py's internal `_start_replay` label or before the scene's first line (bounded pre-dialogue transitions). Missing display names are recovered from persistent/script literal values when available; otherwise the player can explicitly play with a typed substitute name used only inside that replay. Missing code/condition variables still block with a visible reason. Replay errors return to Gallery instead of crashing, and `gallery_debug` now includes last replay, label/abnormal/said log, hold events and step scale.
 
-## 0.10.3 — Hold to repeat +/- buttons
+## 0.10.3 — 2026-12-27 — Hold to repeat +/- buttons
 - Hold -10/-1/+1/+10 (Variables and nested rows) to keep applying:
   press applies one step immediately, after 0.45s repeats accelerate
   gradually (interval 0.25s shrinking x0.85 per step, floor 0.06s).
@@ -77,7 +77,7 @@ never overwrite a good save while testing.
   returns to before the hold. Backup runs on the first step through
   the normal edit path; state is saved once on release.
 
-## 0.10.2 — Gallery replay Character-template fix + search in header
+## 0.10.2 — 2026-12-27 — Gallery replay Character-template fix + search in header
 - Fixed the remaining real-game replay crash (`unknown` in
   `prefix_suffix`): the scene scan only read Say text, but a
   Character name/prefix template such as `Character("[unknown]")`
@@ -97,7 +97,7 @@ never overwrite a good save while testing.
   in landscape, second header line in portrait, only on sections
   that filter (Variables, Labels, Gallery, Persistent).
 
-## 0.10.1 — Gallery replay boundary fix
+## 0.10.1 — 2026-12-27 — Gallery replay boundary fix
 - Fixed a real-game crash where a ModLab gallery scene without
   `return`/`end_replay` fell through into normal story code and hit
   variables created with `$` in normal flow, which do not exist in
@@ -114,7 +114,7 @@ never overwrite a good save while testing.
   next top-level story label; jump/call targets and local labels
   stay allowed. An End replay button stays visible during replay.
 
-## 0.10.0 — Gallery Unlocker + ModLab gallery
+## 0.10.0 — 2026-12-27 — Gallery Unlocker + ModLab gallery
 - New Gallery tab in both Standard and Support editions.
 - Native gallery first: evidence-based detection of Ren'Py Gallery
   objects, replay items and corroborated gallery-scene labels.
@@ -127,13 +127,13 @@ never overwrite a good save while testing.
   gallery with seen state, spoiler guard and confirmed replay.
 - Diagnostic export gains a gallery summary with reason codes.
 
-## 0.9.1 logo update
+## 0.9.1 logo update — 2026-12-27
 - Official ModLab logo embedded in the panel header of both the
   Standard and Support editions. Still one `.rpy` file: optimized
   transparent PNG in base64, decoded once, text fallback if decoding
   fails, no network and no external asset.
 
-## 0.9.1 Support Edition — stable, same version
+## 0.9.1 Support Edition — 2026-12-26 — stable, same version
 - Separate stable edition in `support-edition/`, same cheat panel and
   version number as the Standard Edition, focused on when something
   goes wrong.
