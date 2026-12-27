@@ -7,7 +7,10 @@
 > main version, and back up your saves before trying any of them.
 >
 > The stable release is `zz_modlab.rpy` in the repository root
-> (0.9.1). Use that one unless you specifically want an old build.
+> (0.10.8). Use that one unless you specifically want an old build.
+>
+> The previous stable release, 0.9.1, remains available in the
+> repository releases in both Standard and Support editions.
 
 Each folder contains the `zz_modlab.rpy` of that version (plus the
 matching `zz_diag.rpy` where one existed). To try one, drop its
@@ -30,6 +33,7 @@ another ModLab copy.
   procedural texture, vector icons and animations (technique kept,
   theme and animations dropped in the stable release)
 
-Intermediate builds (0.6.1-0.6.3, 0.7.0, 0.7.1, plain 0.8.0, 0.9.0)
-were overwritten during testing and are not archived here; see
-`../CHANGELOG.md` for what changed in each.
+Intermediate builds (0.6.1-0.6.3, 0.7.0, 0.7.1, plain 0.8.0, 0.9.0
+and the 0.10.0-0.10.7 testing builds) were overwritten during
+testing and are not archived here; see `../CHANGELOG.md` for what
+changed in each.
