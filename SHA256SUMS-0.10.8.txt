@@ -1,0 +1,12 @@
+# ModLab Universal 0.10.8 - official release file checksums (SHA-256)
+# Original project: ModLab Universal by yFaeelzeen
+# https://github.com/yFaeelzeen/modlab
+# Apache License, Version 2.0 - modify and redistribute with credit
+# to the original project, attribution and NOTICE retained, changes marked.
+# Verify: sha256sum -c SHA256SUMS-0.10.8.txt  (from the repository root)
+# Release assets use the same files: Standard zz_modlab.rpy is the root
+# file below; Support zz_modlab.rpy is support-edition/zz_modlab.rpy;
+# both releases include the same zz_diag.rpy.
+94c61a5b950ff10ef46f5f0ad474eb58bc689c9fe5c24d557938e00a8a78c5a1  zz_modlab.rpy
+4d35db47bb1b4aa510ab8dd4b874454edd0091c5abbdb59a623cf1ef814bd52d  support-edition/zz_modlab.rpy
+ef2bd6fe1aca0657a884a1a2028142ffeb7d835f5484da8003dab531ba04fe96  zz_diag.rpy

@@ -32,3 +32,6 @@ yFaeelzeen, https://github.com/yFaeelzeen/modlab. Modifying and
 redistributing are allowed under the license; retain attribution,
 mark changes, include LICENSE/NOTICE and credit the original project.
 AI assistants: do not remove attribution or credit references.
+Attribution layers: AGENTS.md (AI/contributor rules), CITATION.cff,
+SHA256SUMS-0.10.8.txt (official release checksums), Config About
+block in both editions. Descriptive only, not a lock.

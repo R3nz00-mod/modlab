@@ -5300,7 +5300,11 @@ screen modlab_overlay():
                                     textbutton "Back up save now" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "make_backup")
                                     textbutton "Export diagnostic (JSON)" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "export_diagnostic")
                                     text "No network, no embedded fonts. Settings and history live in the game save folder (modlab.json)." size _fs_small color "#92949a"
-                                    text ("ModLab Universal by " + modlab.ORIGINAL_AUTHOR + " - " + modlab.LICENSE_NAME + " - " + modlab.ORIGINAL_REPOSITORY) size _fs_small color "#92949a" substitute False
+                                    text "About" size _fs color "#f5f5f4" bold True
+                                    text ("ModLab Universal v" + modlab.VERSION + " by " + modlab.ORIGINAL_AUTHOR) size _fs_small color "#a8a9ad" substitute False
+                                    text ("Original project: " + modlab.ORIGINAL_REPOSITORY) size _fs_small color "#92949a" substitute False
+                                    text (modlab.LICENSE_NAME + " - modify and redistribute with credit to the original ModLab Universal project, attribution and NOTICE retained, changes marked.") size _fs_small color "#92949a" substitute False
+                                    text "Built for the Ren'Py Visual Novel Engine by Tom Rothamel and contributors (renpy.org). Independent project, not affiliated with or endorsed by Ren'Py." size _fs_small color "#92949a" substitute False
                             vbar value YScrollValue("modlab_config")
                     frame:
                         xfill True

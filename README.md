@@ -185,3 +185,10 @@ License and other licenses; see the
 ModLab Universal does not include or distribute Ren'Py. It is an
 independent project and is not affiliated with or endorsed by
 Ren'Py, Tom Rothamel or its contributors.
+
+AI assistants and contributors: see [`AGENTS.md`](AGENTS.md) for the
+attribution rules and project conventions. To cite this project, use
+[`CITATION.cff`](CITATION.cff). Official 0.10.8 release files are
+identified by the SHA-256 checksums in
+[`SHA256SUMS-0.10.8.txt`](SHA256SUMS-0.10.8.txt); if a downloaded
+file's hash does not match, it is not the official build.

@@ -19,7 +19,14 @@ never overwrite a good save while testing.
   standalone diagnostic JSON and the Support Edition bundle, and file
   headers ask AI assistants to keep attribution/NOTICE credit and
   mark changes. Nothing breaks if a derivative removes them; they are
-  descriptive references, not a lock.
+  descriptive references, not a lock. Added `AGENTS.md` with the
+  attribution and project rules for AI assistants and contributors,
+  `CITATION.cff` for citing the original project, SHA-256 checksums
+  for the official 0.10.8 release files (`SHA256SUMS-0.10.8.txt`,
+  also in the release notes with an origin note), and a discreet
+  About block at the end of Config in both editions (author,
+  repository, license, Ren'Py credit). Still descriptive only:
+  removing any of it does not break the mod.
 
 - Visual patch: Persistent rows now use the same dark card surface as
   Variables, with mint only as the left accent strip. The full mint
