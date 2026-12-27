@@ -3,10 +3,30 @@
 All notable changes to ModLab Universal. Back up your saves, and
 never overwrite a good save while testing.
 
+## 0.10.9 — 2026-12-27 — Test build: Gallery replay POV/continue choices
+
+- Repository and author references updated to the new GitHub
+  username: R3nz00-mod (https://github.com/R3nz00-mod/modlab).
+- Gallery replay no longer ends the scene when a POV/continue choice
+  jumps or calls a sibling scene label. The replay preflight now scans
+  literal jump/call targets from menu choices, POV screens
+  (`call screen` / `show screen` with `Jump("...")` / `Call("...")`
+  actions), literal `jump expression "..."` / `call expression "..."`,
+  and literal `renpy.jump("...")` / `renpy.call("...")` in Python,
+  including local POV sublabels. Branching scenes may now scan up to
+  128 labels.
+- Safety is unchanged: only statically scanned literal targets are
+  allowed during replay, with their referenced names preflighted into
+  scope. Dynamic expression jumps and unscanned labels still stop at
+  the replay boundary instead of leaking into normal story flow, and
+  End replay stays visible. A continue choice that jumps into story
+  code is indistinguishable from a scene branch, so it is followed
+  only when that target was statically scanned and preflighted.
+
 ## 0.10.8 — 2026-12-27 — Stable release: Gallery, hub screens, tap-only Variables
 
 - Licensing: Apache License, Version 2.0, with NOTICE attribution to
-  the original ModLab Universal project by yFaeelzeen. Modifying and
+  the original ModLab Universal project by R3nz00-mod. Modifying and
   redistributing are allowed under the license with credit retained,
   changes marked and the license included. Attribution references
   were added to both editions and the diagnostic; Config shows a

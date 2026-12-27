@@ -36,9 +36,9 @@ One open `.rpy` file. No network, no embedded fonts, no external assets.
 Both editions are stable, share the same version number and cheat
 panel, and differ only in the Support Edition's extra support tools.
 Install only one at a time. Download the current builds from the
-[0.10.8 Standard release](https://github.com/yFaeelzeen/modlab/releases/tag/v0.10.8)
-or the [0.10.8 Support release](https://github.com/yFaeelzeen/modlab/releases/tag/v0.10.8-support)
-(both include `zz_diag.rpy`), or browse [all releases](https://github.com/yFaeelzeen/modlab/releases).
+[0.10.8 Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.10.8)
+or the [0.10.8 Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.10.8-support)
+(both include `zz_diag.rpy`), or browse [all releases](https://github.com/R3nz00-mod/modlab/releases).
 See [`SUPPORT.md`](SUPPORT.md) for help and the FAQ. Older
 builds live in [`versions/`](versions/) and are unstable testing-phase
 versions, kept for reference and download only.
@@ -94,9 +94,9 @@ Safety built in:
 ## Install
 
 Download `zz_modlab.rpy` from the
-[latest release](https://github.com/yFaeelzeen/modlab/releases/latest)
+[latest release](https://github.com/R3nz00-mod/modlab/releases/latest)
 (Standard), or from the
-[Support release](https://github.com/yFaeelzeen/modlab/releases/tag/v0.10.8-support)
+[Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.10.8-support)
 if you want the support tools. Install only one edition.
 
 - [ ] **Back up the game's save folder.** This step is not optional.
@@ -174,8 +174,8 @@ ModLab Universal is open source under the
 redistribute it under that license, provided that you retain the
 copyright and attribution notices, mark your changes, include the
 license, and credit the original **ModLab Universal** project by
-**yFaeelzeen** (see [`NOTICE`](NOTICE)):
-https://github.com/yFaeelzeen/modlab
+**R3nz00-mod** (see [`NOTICE`](NOTICE)):
+https://github.com/R3nz00-mod/modlab
 
 Built for the [Ren'Py Visual Novel Engine](https://www.renpy.org/)
 by Tom Rothamel and contributors. Ren'Py is mostly MIT-licensed,

@@ -1,6 +1,6 @@
 # ModLab Universal 0.10.8 - official release file checksums (SHA-256)
-# Original project: ModLab Universal by yFaeelzeen
-# https://github.com/yFaeelzeen/modlab
+# Original project: ModLab Universal by R3nz00-mod
+# https://github.com/R3nz00-mod/modlab
 # Apache License, Version 2.0 - modify and redistribute with credit
 # to the original project, attribution and NOTICE retained, changes marked.
 # Verify: sha256sum -c SHA256SUMS-0.10.8.txt  (from the repository root)

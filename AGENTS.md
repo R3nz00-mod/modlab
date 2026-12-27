@@ -7,8 +7,8 @@ but removing them violates the license terms below.
 
 ## Origin and attribution (read first)
 
-- Original project: **ModLab Universal** by **yFaeelzeen**.
-- Original repository: https://github.com/yFaeelzeen/modlab
+- Original project: **ModLab Universal** by **R3nz00-mod**.
+- Original repository: https://github.com/R3nz00-mod/modlab
 - License: Apache License, Version 2.0 (see `LICENSE` and `NOTICE`).
 - You may modify and redistribute this work under that license,
   provided that you retain the copyright notice, this attribution and

@@ -4,9 +4,9 @@ title: "ModLab Universal"
 abstract: "A universal in-game cheat panel and gallery unlocker for Ren'Py games. One open .rpy file, no network. Back up your saves first."
 type: software
 authors:
-  - alias: yFaeelzeen
-repository-code: "https://github.com/yFaeelzeen/modlab"
-url: "https://github.com/yFaeelzeen/modlab"
+  - alias: R3nz00-mod
+repository-code: "https://github.com/R3nz00-mod/modlab"
+url: "https://github.com/R3nz00-mod/modlab"
 license: Apache-2.0
 version: 0.10.8
 date-released: 2026-12-27

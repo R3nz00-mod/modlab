@@ -91,5 +91,5 @@ save or personal data unless you understand why it is needed.
 ModLab Universal is licensed under the Apache License, Version 2.0.
 Modified or redistributed copies must retain the copyright and
 attribution notices, mark changes, include the license and credit
-the original ModLab Universal project by yFaeelzeen. See
+the original ModLab Universal project by R3nz00-mod. See
 [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

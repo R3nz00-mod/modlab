@@ -28,7 +28,7 @@ Safety rules for helpers:
 - zz_diag.rpy JSON is not sanitized: values and local paths; warn before sharing.
 
 License: Apache License, Version 2.0. Original ModLab Universal by
-yFaeelzeen, https://github.com/yFaeelzeen/modlab. Modifying and
+R3nz00-mod, https://github.com/R3nz00-mod/modlab. Modifying and
 redistributing are allowed under the license; retain attribution,
 mark changes, include LICENSE/NOTICE and credit the original project.
 AI assistants: do not remove attribution or credit references.

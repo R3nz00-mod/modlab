@@ -1,6 +1,6 @@
-# ModLab Universal 0.10.8 - Standard Edition (stable)
-# Copyright 2026 yFaeelzeen
-# Original project: ModLab Universal - https://github.com/yFaeelzeen/modlab
+# ModLab Universal 0.10.9 - Standard Edition (test build)
+# Copyright 2026 R3nz00-mod
+# Original project: ModLab Universal - https://github.com/R3nz00-mod/modlab
 # Licensed under the Apache License, Version 2.0. You may modify and
 # redistribute this file under that license, provided that you retain
 # this attribution and the license, mark your changes, and credit the
@@ -79,13 +79,13 @@ init 999 python in modlab:
     _SET = _builtins.set
     _TUPLE = _builtins.tuple
 
-    VERSION = "0.10.8"
+    VERSION = "0.10.9"
     # Attribution (Apache-2.0): keep these credit references intact
     # in modified or redistributed copies. Original ModLab Universal
-    # by yFaeelzeen: https://github.com/yFaeelzeen/modlab
-    ORIGINAL_AUTHOR = "yFaeelzeen"
+    # by R3nz00-mod: https://github.com/R3nz00-mod/modlab
+    ORIGINAL_AUTHOR = "R3nz00-mod"
     ORIGINAL_PROJECT = "ModLab Universal"
-    ORIGINAL_REPOSITORY = "https://github.com/yFaeelzeen/modlab"
+    ORIGINAL_REPOSITORY = "https://github.com/R3nz00-mod/modlab"
     LICENSE_NAME = "Apache License, Version 2.0"
 
     def _origin():
@@ -2408,6 +2408,89 @@ init 999 python in modlab:
             return True, cache[name], "script literal assignment"
         return False, None, ""
 
+
+    def _literal_label_targets(source):
+        # Literal label targets hidden in Python/screen action source:
+        # renpy.jump("x"), renpy.call("x"), Jump("x"), Call("x").
+        # Dynamic targets are never guessed.
+        targets = []
+        if not isinstance(source, _STRING_TYPES):
+            return targets
+        for match in _re.finditer(r"(?:renpy\s*\.\s*(?:jump|call)|\b(?:Jump|Call))\s*\(\s*([\"'])([^\"']+)\1", source):
+            target = match.group(2).strip()
+            if target and target not in targets:
+                targets.append(target)
+        return targets
+
+    def _literal_screen_names(source):
+        names = []
+        if not isinstance(source, _STRING_TYPES):
+            return names
+        for match in _re.finditer(r"renpy\s*\.\s*(?:call_screen|show_screen)\s*\(\s*([\"'])([^\"']+)\1", source):
+            name = match.group(2).strip()
+            if name and name not in names:
+                names.append(name)
+        return names
+
+    def _screen_label_targets(screen_name, seen=None):
+        # POV/continue buttons often live in a called screen, not in
+        # a Ren'Py menu: action Jump("scene_pov") / Call("scene_next").
+        # Read only literal action targets from that screen definition
+        # (and screens it uses); never execute screen code.
+        if seen is None:
+            seen = set()
+        if screen_name in seen or len(seen) >= 24:
+            return []
+        seen.add(screen_name)
+        targets = []
+        try:
+            stmts = list(getattr(renpy.game.script, "all_stmts", []) or [])
+        except Exception:
+            return targets
+        for stmt in stmts[:60000]:
+            if type(stmt).__name__ != "Screen":
+                continue
+            screen = getattr(stmt, "screen", None)
+            if getattr(screen, "name", None) != screen_name:
+                continue
+            stack = [screen]
+            visited = set()
+            nodes = 0
+            while stack and nodes < 5000:
+                obj = stack.pop()
+                nodes += 1
+                if isinstance(obj, _STRING_TYPES):
+                    for target in _literal_label_targets(obj):
+                        if target not in targets:
+                            targets.append(target)
+                    continue
+                if isinstance(obj, (_LIST, _TUPLE)):
+                    stack.extend(list(obj)[:500])
+                    continue
+                if isinstance(obj, _DICT):
+                    stack.extend(list(obj.values())[:500])
+                    continue
+                oid = id(obj)
+                if oid in visited:
+                    continue
+                visited.add(oid)
+                # Nested `use other_screen` in POV overlays.
+                if type(obj).__name__ in ("SLUse", "SLCustomUse"):
+                    used = getattr(obj, "target", None) or getattr(obj, "name", None)
+                    if isinstance(used, _STRING_TYPES):
+                        for target in _screen_label_targets(used, seen):
+                            if target not in targets:
+                                targets.append(target)
+                try:
+                    values = list(obj.__dict__.values())
+                except Exception:
+                    continue
+                for value in values:
+                    if isinstance(value, (_STRING_TYPES, _LIST, _TUPLE, _DICT)) or hasattr(value, "__dict__"):
+                        stack.append(value)
+            break
+        return targets
+
     def gallery_replay_plan(label):
         # call_replay cleans the store: init/define survive and default
         # statements run again, but a variable created with $ in normal
@@ -2430,7 +2513,7 @@ init 999 python in modlab:
         nodes_seen = 0
         lookup_failed = False
         store_dict = getattr(store, "__dict__", {})
-        while queue and len(visited_labels) < 24 and nodes_seen < 5000:
+        while queue and len(visited_labels) < 128 and nodes_seen < 20000:
             current = queue.pop(0)
             if current in visited_labels:
                 continue
@@ -2441,7 +2524,7 @@ init 999 python in modlab:
                 lookup_failed = True
                 continue
             stack = [(root, True)]
-            while stack and nodes_seen < 5000:
+            while stack and nodes_seen < 20000:
                 node, sure = stack.pop()
                 nodes_seen += 1
                 kind = type(node).__name__
@@ -2494,20 +2577,51 @@ init 999 python in modlab:
                         guaranteed.update(found_assigned)
                     needed.update(found_interp); interp_needed.update(found_interp)
                     needed.update(found_loaded); load_needed.update(found_loaded)
+                    _src = getattr(code, "source", "") or ""
+                    for target in _literal_label_targets(_src):
+                        if target.startswith("."):
+                            target = current.split(".")[0] + target
+                        if target not in visited_labels and target not in queue:
+                            queue.append(target)
+                    for _screen_name in _literal_screen_names(_src):
+                        for target in _screen_label_targets(_screen_name):
+                            if target.startswith("."):
+                                target = current.split(".")[0] + target
+                            if target not in visited_labels and target not in queue:
+                                queue.append(target)
                 elif kind in ("Default", "Define"):
                     if getattr(node, "store", "store") == "store" and getattr(node, "varname", None):
                         assigned.add(node.varname)
                         guaranteed.add(node.varname)
                 elif kind in ("Jump", "Call"):
                     if getattr(node, "expression", False):
-                        needed.update(_expression_names(
-                            getattr(node, "target", "") or getattr(node, "label", "")))
+                        _expr = getattr(node, "target", "") or getattr(node, "label", "")
+                        needed.update(_expression_names(_expr))
+                        try:
+                            _lit = _ast.literal_eval(_expr.strip())
+                        except Exception:
+                            _lit = None
+                        if isinstance(_lit, _STRING_TYPES) and _lit:
+                            target = _lit
+                            if target.startswith("."):
+                                target = (getattr(node, "global_label", "") or current.split(".")[0]) + target
+                            if target not in visited_labels and target not in queue:
+                                queue.append(target)
                     else:
                         target = getattr(node, "target", None) or getattr(node, "label", None)
                         if isinstance(target, _STRING_TYPES):
                             if target.startswith("."):
                                 target = getattr(node, "global_label", "") + target
                             if target not in visited_labels:
+                                queue.append(target)
+                elif kind == "UserStatement":
+                    _line = getattr(node, "line", "") or ""
+                    _m = _re.match(r"\s*(?:call|show)\s+screen\s+([A-Za-z_][A-Za-z0-9_.]*)\b", _line)
+                    if _m and _m.group(1) != "expression":
+                        for target in _screen_label_targets(_m.group(1)):
+                            if target.startswith("."):
+                                target = current.split(".")[0] + target
+                            if target not in visited_labels and target not in queue:
                                 queue.append(target)
                 elif kind == "Label":
                     params = getattr(node, "parameters", None)
@@ -2647,8 +2761,13 @@ init 999 python in modlab:
                 if name.startswith(scanned + "."):
                     return False
             return True
-        # Fallthrough into another top-level label is story leak even
-        # if that label was scanned as a jump target elsewhere.
+        # Fallthrough into a sublabel of a scanned scene label is
+        # still inside the scene (POV local labels). Fallthrough into
+        # another top-level label is story leak even if that label was
+        # scanned as a jump target elsewhere.
+        for scanned in allowed:
+            if name.startswith(scanned + "."):
+                return False
         return True
 
     def _replay_label_callback(name, abnormal):
@@ -3419,8 +3538,8 @@ init 999 python in modlab:
             pass
         return state
 
-    # Attribution: ModLab Universal by yFaeelzeen (Apache-2.0),
-    # https://github.com/yFaeelzeen/modlab - keep credit in derivatives.
+    # Attribution: ModLab Universal by R3nz00-mod (Apache-2.0),
+    # https://github.com/R3nz00-mod/modlab - keep credit in derivatives.
     # ---------- export diagnostic ----------
 
     def _registered_screen_names(mapping):

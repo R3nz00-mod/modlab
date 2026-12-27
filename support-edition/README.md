@@ -31,5 +31,5 @@ See [`../SUPPORT.md`](../SUPPORT.md) for the FAQ and support flow.
 
 
 Licensed under the Apache License, Version 2.0. Credit the original
-ModLab Universal project by yFaeelzeen when modifying or
+ModLab Universal project by R3nz00-mod when modifying or
 redistributing; see `../LICENSE` and `../NOTICE`.
