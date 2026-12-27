@@ -8,7 +8,7 @@
 
 One open `.rpy` file. No network, no embedded fonts, no external assets.
 
-![Version](https://img.shields.io/badge/version-0.9.1-2ef2a0?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.10.8-2ef2a0?style=flat-square)
 ![Status](https://img.shields.io/badge/status-stable-2ef2a0?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
@@ -27,8 +27,8 @@ One open `.rpy` file. No network, no embedded fonts, no external assets.
 
 | Edition | File | Version | Purpose |
 | --- | --- | --- | --- |
-| **Standard Edition** | `zz_modlab.rpy` | **0.9.1 stable** | Normal use |
-| **Support Edition** | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) | **0.9.1 stable** | Same panel, focused on when something goes wrong: sanitized AI support bundle with preview/copy/save, captured ModLab errors and error codes |
+| **Standard Edition** | `zz_modlab.rpy` | **0.10.8 stable** | Normal use |
+| **Support Edition** | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) | **0.10.8 stable** | Same panel, focused on when something goes wrong: sanitized AI support bundle with preview/copy/save, captured ModLab errors and error codes |
 | Diagnostic | `zz_diag.rpy` | 1.2 | Standalone read-only diagnostic |
 
 Both editions are stable, share the same version number and cheat
@@ -42,15 +42,18 @@ versions, kept for reference and download only.
 
 Tap the **MODLAB** button on screen, or press **Alt+M** on PC. The panel
 uses a black/mint theme drawn by code, the game's own font, and opens
-instantly.
+instantly. It starts on a hub: each section opens as its own full-panel
+screen with a Back button, and sections that filter put search beside
+the section title.
 
 | Area | What you get |
 | --- | --- |
-| **Variables** | Automatic discovery and search, grouped into Money, Relationship, Time, Progress, Flags, Text and Other. Type-validated editing: -10 / -1 / +1 / +10, boolean toggle, exact value and text. Character stats are detected from choice menus and grouped under Relationship. |
+| **Variables** | Automatic discovery and search, grouped into Money, Relationship, Time, Progress, Flags, Text and Other. Type-validated tap editing: -10 / -1 / +1 / +10 with a x1 / x10 / x100 / x1000 step multiplier, boolean toggle, exact value and text. The list drag-scrolls with a finger. Character stats are detected from choice menus and grouped under Relationship. |
 | **Nested variables** | Containers expand lazily. Only simple leaves reached by string keys through exact Ren'Py `RevertableDict`s are editable; lists, objects, plain dicts and define roots expand read-only. Cycles and truncation are shown in place. |
 | **Walkthrough** | A read-only legend listing every visible choice with its detectable effects, such as `[points +3]`, `[no change]`, `[unknown]` or `maybe ...`. Point functions with literal arguments are shown with their source, never as a promised delta. The game's menu is never touched. Corner legend by default; inline mode is experimental and falls back to the corner. |
 | **Watch** | Pin variables and watch their values live in the corner of the screen. |
 | **Labels** | Searchable label list with the current label tracked. |
+| **Gallery** | Native gallery first: detects Ren'Py `Gallery` objects, replay items and corroborated gallery-scene labels, then offers a previewed, two-step, backed-up and reversible unlock. Paid/deluxe entries and unknown unlock functions are excluded/never called. If no safe native gallery is found, ModLab shows its own searchable, paginated scene/image gallery with spoiler guard and confirmed replay. |
 | **Persistent** | Lab mode only. Top-level primitive values, internal `persistent._*` fields hidden, two-step confirmation and a versioned backup. Affects all saves. |
 | **History** | Every edit recorded, with undo. History, pins and settings persist in `modlab.json` in the save folder. |
 | **Config** | Button and watch visibility, auto-backup, walkthrough, Lab/Player mode, manual save backup and JSON diagnostic export. |
@@ -107,8 +110,8 @@ the panel's own diagnostic export in Config is enough.
 
 | Location | Status |
 | --- | --- |
-| `zz_modlab.rpy` in this root folder | **0.9.1 stable Standard Edition** |
-| [`support-edition/`](support-edition/) | **0.9.1 stable Support Edition** |
+| `zz_modlab.rpy` in this root folder | **0.10.8 stable Standard Edition** |
+| [`support-edition/`](support-edition/) | **0.10.8 stable Support Edition** |
 | [`versions/`](versions/) | Unstable testing-phase builds, reference only |
 
 Old versions can break saves and games in ways the stable release
@@ -117,7 +120,7 @@ and back up your saves first.
 
 ## Status
 
-- **0.9.1 is the stable release**, tested in Ren'Py games. It can still
+- **0.10.8 is the stable release**, tested in Ren'Py games. It can still
   go wrong in a specific game, which is why the backup warning above
   applies to it too.
 - Ren'Py 7 compatibility is designed for, but not yet proven.

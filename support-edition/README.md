@@ -1,4 +1,4 @@
-# ModLab Universal 0.9.1 — Support Edition (stable)
+# ModLab Universal 0.10.8 — Support Edition (stable)
 
 Same stable cheat panel and same version number as the Standard
 Edition in the repository root. This edition is focused on when

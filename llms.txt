@@ -1,10 +1,14 @@
 # ModLab Universal
 
 Universal Ren'Py cheat panel. One open zz_modlab.rpy file, no network,
-no assets, no embedded fonts, game font only, normal-size values,
-no animations. Python 2/3 compatible.
+no external assets, no embedded fonts, game font only, normal-size
+values, no animations. Python 2/3 compatible. Hub navigation with
+dedicated section screens; Gallery tries the game's native gallery
+first and falls back to a ModLab scene/image gallery with replay.
+Variables editing is tap-only with a x1/x10/x100/x1000 step
+multiplier; there is no hold-to-repeat.
 
-Two stable 0.9.1 editions:
+Two stable 0.10.8 editions:
 - Standard Edition: zz_modlab.rpy in repository root.
 - Support Edition: support-edition/zz_modlab.rpy. Same panel/version,
   plus sanitized AI support bundle, recent action names, captured

@@ -4,7 +4,7 @@
 > Stable does not mean risk-free. Back up saves before editing,
 > updating, removing or troubleshooting. Test on a disposable save.
 
-## Two stable 0.9.1 editions
+## Two stable 0.10.8 editions
 
 | Edition | File | Use it when |
 | --- | --- | --- |
