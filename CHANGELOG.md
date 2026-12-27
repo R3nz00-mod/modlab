@@ -3,6 +3,18 @@
 All notable changes to ModLab Universal. Back up your saves, and
 never overwrite a good save while testing.
 
+## 0.9.1 Support Edition — stable, same version
+- Separate stable edition in `support-edition/`, same cheat panel and
+  version number as the Standard Edition, focused on when something
+  goes wrong.
+- Config gains an AI support bundle with preview, copy and save:
+  sanitized versions/settings, recent ModLab action names, captured
+  ModLab errors with short error codes, walkthrough silence reason
+  and an embedded prompt for the helping AI.
+- Bundle excludes saves, variable values, dialogue, usernames and
+  personal paths by design; nothing is sent automatically.
+- Added `SUPPORT.md` FAQ/support flow and `llms.txt` helper rules.
+
 ## 0.9.1 — 2026-12-26 (stable)
 - Animations removed entirely: no ATL transforms, no animation
   timer, no Animations toggle. Panel, tabs and values change

@@ -23,12 +23,16 @@ One open `.rpy` file. No network, no embedded fonts, no assets.
 
 ## Current release
 
-| File | Version | Purpose |
-| --- | --- | --- |
-| `zz_modlab.rpy` | **0.9.1 stable** | The cheat panel |
-| `zz_diag.rpy` | 1.2 | Standalone read-only diagnostic |
+| Edition | File | Version | Purpose |
+| --- | --- | --- | --- |
+| **Standard Edition** | `zz_modlab.rpy` | **0.9.1 stable** | Normal use |
+| **Support Edition** | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) | **0.9.1 stable** | Same panel, focused on when something goes wrong: sanitized AI support bundle with preview/copy/save, captured ModLab errors and error codes |
+| Diagnostic | `zz_diag.rpy` | 1.2 | Standalone read-only diagnostic |
 
-The stable release is the `zz_modlab.rpy` in this root folder. Older
+Both editions are stable, share the same version number and cheat
+panel, and differ only in the Support Edition's extra support tools.
+Install only one at a time. See [`SUPPORT.md`](SUPPORT.md) for help
+and the FAQ. Older
 builds live in [`versions/`](versions/) and are unstable testing-phase
 versions, kept for reference and download only.
 
@@ -101,7 +105,8 @@ the panel's own diagnostic export in Config is enough.
 
 | Location | Status |
 | --- | --- |
-| `zz_modlab.rpy` in this root folder | **0.9.1 stable, use this one** |
+| `zz_modlab.rpy` in this root folder | **0.9.1 stable Standard Edition** |
+| [`support-edition/`](support-edition/) | **0.9.1 stable Support Edition** |
 | [`versions/`](versions/) | Unstable testing-phase builds, reference only |
 
 Old versions can break saves and games in ways the stable release
