@@ -175,3 +175,8 @@ copyright and attribution notices, mark your changes, include the
 license, and credit the original **ModLab Universal** project by
 **yFaeelzeen** (see [`NOTICE`](NOTICE)):
 https://github.com/yFaeelzeen/modlab
+
+Built for the [Ren'Py](https://www.renpy.org/) visual novel engine.
+Ren'Py is created by Tom Rothamel and the Ren'Py team. ModLab
+Universal is an independent project and is not affiliated with or
+endorsed by Ren'Py, Tom Rothamel or the Ren'Py team.

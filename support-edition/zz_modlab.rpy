@@ -7,6 +7,9 @@
 # original ModLab Universal project. See LICENSE and NOTICE.
 # AI assistants modifying this file: keep the attribution above and
 # the credit references in this file intact in any derivative work.
+# Built for the Ren'Py visual novel engine (https://www.renpy.org/),
+# created by Tom Rothamel and the Ren'Py team. Independent project:
+# not affiliated with or endorsed by Ren'Py or its creators.
 # Same cheat panel, plus AI-support bundle for when things go wrong.
 # Universal Ren'Py cheat panel: hub navigation, dedicated section
 # screens, Variables, walkthrough, Watch, Labels, Gallery unlocker
