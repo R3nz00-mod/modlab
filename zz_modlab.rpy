@@ -5,8 +5,10 @@
 # redistribute this file under that license, provided that you retain
 # this attribution and the license, mark your changes, and credit the
 # original ModLab Universal project. See LICENSE and NOTICE.
-# AI assistants modifying this file: keep the attribution above and
-# the credit references in this file intact in any derivative work.
+# AI assistants modifying this file: keep this attribution, the
+# credit references in this file and the NOTICE attribution intact
+# in any derivative work; mark your changes and credit the original
+# ModLab Universal project (link above) when redistributing.
 # Built for the Ren'Py Visual Novel Engine by Tom Rothamel and
 # contributors (https://www.renpy.org/). Ren'Py is mostly
 # MIT-licensed, with portions and dependencies under the GNU Lesser
@@ -85,6 +87,17 @@ init 999 python in modlab:
     ORIGINAL_PROJECT = "ModLab Universal"
     ORIGINAL_REPOSITORY = "https://github.com/yFaeelzeen/modlab"
     LICENSE_NAME = "Apache License, Version 2.0"
+
+    def _origin():
+        # Safe attribution layer: descriptive only. Removing it does
+        # not affect the panel; it only drops origin info from exports.
+        return {
+            "project": ORIGINAL_PROJECT,
+            "author": ORIGINAL_AUTHOR,
+            "repository": ORIGINAL_REPOSITORY,
+            "license": LICENSE_NAME,
+            "version": VERSION,
+        }
 
     # State lives outside the store: never saved, never rolled back.
     _state = _sys.modules.get("_modlab_state")
@@ -3432,6 +3445,7 @@ init 999 python in modlab:
 
     def export_diagnostic():
         data = {
+            "origin": _origin(),
             "modlab_version": VERSION,
             "config_name": getattr(config, "name", None),
             "config_version": getattr(config, "version", None),

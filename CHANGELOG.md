@@ -14,6 +14,12 @@ never overwrite a good save while testing.
   mostly MIT, with LGPL portions/dependencies, full license linked;
   ModLab does not include or distribute Ren'Py and is not affiliated
   with or endorsed by Ren'Py, Tom Rothamel or its contributors.
+  Safe attribution layers only: origin (project, author, repository,
+  license, version) is included in the exported diagnostic, the
+  standalone diagnostic JSON and the Support Edition bundle, and file
+  headers ask AI assistants to keep attribution/NOTICE credit and
+  mark changes. Nothing breaks if a derivative removes them; they are
+  descriptive references, not a lock.
 
 - Visual patch: Persistent rows now use the same dark card surface as
   Variables, with mint only as the left accent strip. The full mint
