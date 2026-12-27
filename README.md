@@ -1,95 +1,117 @@
+<div align="center">
+
 # ModLab Universal
 
-A universal cheat for Ren'Py games, in English, in a single open and
-lightweight `.rpy` file. Original clean-room code, no network, no
-embedded fonts or assets. The goal is to work in any Ren'Py game, or
-as many as possible: when it does not recognize a game's structure, it
-degrades gracefully instead of breaking the game.
+**A universal in-game cheat panel for Ren'Py games.**
 
-> **Back up your saves first.** Editing variables can break a game's
-> logic (routes, conditions, indexes, state) even when the panel
-> itself works. Test on a disposable save, and do not save over a good
-> save after editing without checking the game still works.
-> Compatibility with any specific game is not guaranteed.
+One open `.rpy` file. No network, no embedded fonts, no assets.
 
-## Current version
+![Version](https://img.shields.io/badge/version-0.9.1-2ef2a0?style=flat-square)
+![Status](https://img.shields.io/badge/status-stable-2ef2a0?style=flat-square)
+![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
+![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
 
-- `zz_modlab.rpy` — **0.9.1** (stable; tested in Ren'Py games)
-- `zz_diag.rpy` — **1.2** (universal diagnostic, read-only)
+</div>
+
+> [!WARNING]
+> **Stable does not mean risk-free.** Even this version can go wrong in a
+> specific game: editing variables can break routes, conditions, indexes
+> and saved state, and compatibility with any particular game is not
+> guaranteed. **Backing up your saves first is mandatory.** Test on a
+> disposable save, and never overwrite a good save after editing without
+> checking that the game still works.
+
+## Current release
+
+| File | Version | Purpose |
+| --- | --- | --- |
+| `zz_modlab.rpy` | **0.9.1 stable** | The cheat panel |
+| `zz_diag.rpy` | 1.2 | Standalone read-only diagnostic |
+
+The stable release is the `zz_modlab.rpy` in this root folder. Older
+builds live in [`versions/`](versions/) and are unstable testing-phase
+versions, kept for reference and download only.
 
 ## What it does
 
-In-game panel, with a **MODLAB** button on screen and the **Alt+M**
-shortcut. Black/mint theme drawn by code (rounded surfaces, subtle
-procedural texture, vector icons), game font, instant panel with no
-animations:
+Tap the **MODLAB** button on screen, or press **Alt+M** on PC. The panel
+uses a black/mint theme drawn by code, the game's own font, and opens
+instantly.
 
-- **Variables**: automatic discovery, search, automatic groups
-  (Money, Relationship, Time, Progress, Flags, Text, Other) and
-  type-validated editing (-10/-1/+1/+10, boolean toggle, exact value
-  and text). Character stats are detected automatically from choice
-  menus and grouped under Relationship.
-- **Nested variables**: containers expand lazily. Only simple leaves
-  reached by string keys through exact Ren'Py `RevertableDict`s are
-  editable (rollback-safe); lists, objects, plain dicts and define
-  roots expand read-only. Cycles and truncation are shown in place.
-- **Walkthrough**: read-only overlay listing every visible choice
-  with its detectable effects (e.g. `[points +3]`, `[no change]`,
-  `[unknown]`, `maybe ...`). Point functions with literal arguments
-  are shown with their source, never as a promised delta. It never
-  touches the game's menu. Corner legend by default; inline mode is
-  experimental and falls back to the corner. Toggle in Config.
-- **Watch**: pinned variables show in the corner of the screen.
-- **Labels**: searchable label list, current label tracked, jump with
-  confirmation and a backup first.
-- **Persistent** (Lab mode only): top-level primitive values,
-  internal `persistent._*` fields hidden, two-step confirmation,
-  versioned backup with SHA-256 check. Affects all saves.
-- **History**: every edit recorded, with undo. History, pins and
-  settings persist in `modlab.json` in the save folder. Undo is
-  blocked across save/session contexts and on type mismatch.
-- **Config**: show button (hidden? tap the top-left corner or press
-  Alt+M to reopen), show watch, auto-backup, walkthrough, Lab/Player
-  mode, manual save backup and JSON diagnostic export.
-- Automatic backup by **file copy** of the newest save before the
-  first edit of a session. If the copy fails, the edit is cancelled.
+| Area | What you get |
+| --- | --- |
+| **Variables** | Automatic discovery and search, grouped into Money, Relationship, Time, Progress, Flags, Text and Other. Type-validated editing: -10 / -1 / +1 / +10, boolean toggle, exact value and text. Character stats are detected from choice menus and grouped under Relationship. |
+| **Nested variables** | Containers expand lazily. Only simple leaves reached by string keys through exact Ren'Py `RevertableDict`s are editable; lists, objects, plain dicts and define roots expand read-only. Cycles and truncation are shown in place. |
+| **Walkthrough** | A read-only legend listing every visible choice with its detectable effects, such as `[points +3]`, `[no change]`, `[unknown]` or `maybe ...`. Point functions with literal arguments are shown with their source, never as a promised delta. The game's menu is never touched. Corner legend by default; inline mode is experimental and falls back to the corner. |
+| **Watch** | Pin variables and watch their values live in the corner of the screen. |
+| **Labels** | Searchable label list with the current label tracked. |
+| **Persistent** | Lab mode only. Top-level primitive values, internal `persistent._*` fields hidden, two-step confirmation and a versioned backup. Affects all saves. |
+| **History** | Every edit recorded, with undo. History, pins and settings persist in `modlab.json` in the save folder. |
+| **Config** | Button and watch visibility, auto-backup, walkthrough, Lab/Player mode, manual save backup and JSON diagnostic export. |
 
-No network, no embedded fonts, no overwriting game screens: it uses
-its own overlay in `config.overlay_screens` and reinstalls its hooks
-if a game overwrites them. If the canvas drawing ever fails, it
-falls back to plain surfaces instead of crashing.
+Safety built in:
+
+- Automatic backup by **file copy** of the newest save before the first
+  edit of a session. If the copy fails, the edit is cancelled.
+- Its own overlay screen. Game screens are never overwritten.
+- Unknown structures degrade gracefully instead of breaking the game.
+- If the canvas drawing ever fails, it falls back to plain surfaces.
+- Button hidden? Tap the top-left corner of the screen, or press Alt+M.
 
 ## Install
 
-1. Back up the game's save folder.
-2. Drop `zz_modlab.rpy` into the game's `game/` folder.
-3. Open the game and tap **MODLAB** (or Alt+M on PC).
-4. To update, replace `zz_modlab.rpy`. To uninstall, delete
-   `zz_modlab.rpy` and the generated `zz_modlab.rpyc`.
+- [ ] **Back up the game's save folder.** This step is not optional.
+- [ ] Drop `zz_modlab.rpy` into the game's `game/` folder.
+- [ ] Open the game and tap **MODLAB**, or press **Alt+M**.
+- [ ] Test on a disposable save before trusting it with a real one.
 
-Test in isolation the first time: do not run it together with other
-cheats/mods, so you know where any error comes from.
+Test in isolation the first time. Running it together with other
+cheats or mods makes any error impossible to attribute.
 
-## Universal diagnostic (`zz_diag.rpy`)
+### Update
 
-Drop it into any Ren'Py game's `game/` folder and open the game. It
-writes `diag_modlab.json` to the game and save folders: game
-name/version, Ren'Py version, labels, variables, nested samples,
-`persistent` variables and every choice menu with file, line,
-condition and effects. The **DIAG** button (or Alt+D) regenerates it.
-Read-only, no network. Remove by deleting `zz_diag.rpy` and
-`zz_diag.rpyc`. The panel's own diagnostic export covers most cases;
-this standalone file is a fallback for games where the panel itself
-does not open.
+Replace `zz_modlab.rpy` with the new version. Ren'Py recompiles it on
+the next launch. If an old version still opens, delete `zz_modlab.rpyc`
+to force recompilation.
+
+### Remove
+
+Delete both files from the game's `game/` folder:
+
+```text
+zz_modlab.rpy
+zz_modlab.rpyc
+```
+
+Deleting only the `.rpy` leaves the compiled `.rpyc` loading.
+
+## Diagnostic (`zz_diag.rpy`)
+
+A standalone, read-only fallback for games where the panel itself does
+not open. Drop it into the game's `game/` folder and open the game. It
+writes `diag_modlab.json` to the game and save folders with the game
+name and version, Ren'Py version, labels, variables, nested samples,
+`persistent` variables and every choice menu with file, line, condition
+and effects. The **DIAG** button, or **Alt+D**, regenerates it.
+
+Remove it by deleting `zz_diag.rpy` and `zz_diag.rpyc`. For most cases,
+the panel's own diagnostic export in Config is enough.
 
 ## Old versions
 
-Unstable testing-phase builds are archived in `versions/` for
-reference and download, clearly marked as unstable. The stable
-release is the `zz_modlab.rpy` in this root folder.
+| Location | Status |
+| --- | --- |
+| `zz_modlab.rpy` in this root folder | **0.9.1 stable, use this one** |
+| [`versions/`](versions/) | Unstable testing-phase builds, reference only |
+
+Old versions can break saves and games in ways the stable release
+already fixed. Download them only if you know exactly why you need one,
+and back up your saves first.
 
 ## Status
 
-- 0.9.1 is the stable release, tested in Ren'Py games.
-- Ren'Py 7 compatibility is designed for but not yet proven.
-- See `CHANGELOG.md` for the full history.
+- **0.9.1 is the stable release**, tested in Ren'Py games. It can still
+  go wrong in a specific game, which is why the backup warning above
+  applies to it too.
+- Ren'Py 7 compatibility is designed for, but not yet proven.
+- Full history in [`CHANGELOG.md`](CHANGELOG.md).
