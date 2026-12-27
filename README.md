@@ -53,10 +53,23 @@ the section title.
 | **Walkthrough** | A read-only legend listing every visible choice with its detectable effects, such as `[points +3]`, `[no change]`, `[unknown]` or `maybe ...`. Point functions with literal arguments are shown with their source, never as a promised delta. The game's menu is never touched. Corner legend by default; inline mode is experimental and falls back to the corner. |
 | **Watch** | Pin variables and watch their values live in the corner of the screen. |
 | **Labels** | Searchable label list with the current label tracked. |
-| **Gallery** | Native gallery first: detects Ren'Py `Gallery` objects, replay items and corroborated gallery-scene labels, then offers a previewed, two-step, backed-up and reversible unlock. Paid/deluxe entries and unknown unlock functions are excluded/never called. If no safe native gallery is found, ModLab shows its own searchable, paginated scene/image gallery with spoiler guard and confirmed replay. |
+| **Gallery** | Native gallery first: detects Ren'Py `Gallery` objects, replay items and corroborated gallery-scene labels, then offers a previewed, two-step unlock. It does not temporarily loosen gallery conditions: it writes the proven seen/image/persistent-boolean targets, after a mandatory persistent-file backup, records a snapshot of the previous values, verifies the result and rolls back on failure. Restore writes back only targets still at the value ModLab applied; targets that diverged afterwards are kept. Paid/deluxe entries are excluded and unknown unlock functions are never called. If no safe native gallery is found, ModLab shows its own searchable, paginated scene/image gallery with spoiler guard (on by default) and confirmed replay. |
 | **Persistent** | Lab mode only. Top-level primitive values, internal `persistent._*` fields hidden, two-step confirmation and a versioned backup. Affects all saves. |
 | **History** | Every edit recorded, with undo. History, pins and settings persist in `modlab.json` in the save folder. |
 | **Config** | Button and watch visibility, auto-backup, walkthrough, Lab/Player mode, manual save backup and JSON diagnostic export. |
+
+Gallery replay limits, stated plainly:
+
+- The ModLab fallback gallery is experimental. A scene can be
+  unavailable, stop at its boundary, or fail safely back to the
+  Gallery instead of playing to the end.
+- If a display name is missing, ModLab may offer a substitute name
+  used only inside that replay. It is not saved to the game, but the
+  scene text and branching can differ from the real route.
+- Replay can write `persistent` data the same way the game's own
+  replay would. Back up saves **and** persistent data first.
+- Spoiler guard is on by default; unseen scenes stay masked until
+  revealed.
 
 Safety built in:
 
@@ -120,8 +133,9 @@ and back up your saves first.
 
 ## Status
 
-- **0.10.8 is the stable release**, tested in Ren'Py games. It can still
-  go wrong in a specific game, which is why the backup warning above
-  applies to it too.
+- **0.10.8 is the stable release**, tested in Ren'Py games, including
+  on Android through JoiPlay with Ren'Py 8.5. It can still go wrong in
+  a specific game, which is why the backup warning above applies to
+  it too.
 - Ren'Py 7 compatibility is designed for, but not yet proven.
 - Full history in [`CHANGELOG.md`](CHANGELOG.md).
