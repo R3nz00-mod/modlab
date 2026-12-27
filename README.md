@@ -17,12 +17,13 @@ One open `.rpy` file. No network, no embedded fonts, no external assets.
 </div>
 
 > [!WARNING]
-> **Stable does not mean risk-free.** Even this version can go wrong in a
-> specific game: editing variables can break routes, conditions, indexes
-> and saved state, and compatibility with any particular game is not
-> guaranteed. **Backing up your saves first is mandatory.** Test on a
-> disposable save, and never overwrite a good save after editing without
-> checking that the game still works.
+> **A stable version exists, but ModLab is still in development.**
+> Bugs, errors, crashes and corrupted saves can happen. Stable does
+> not mean risk-free: editing variables can break routes, conditions,
+> indexes and saved state, and compatibility with any particular game
+> is not guaranteed. **Backing up your saves first is mandatory.**
+> Test on a disposable save, and never overwrite a good save after
+> editing without checking that the game still works.
 
 ## Current release
 
