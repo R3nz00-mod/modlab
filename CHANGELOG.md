@@ -5,6 +5,13 @@ never overwrite a good save while testing.
 
 ## 0.10.8 — 2026-12-27 — Stable release: Gallery, hub screens, tap-only Variables
 
+- Licensing: Apache License, Version 2.0, with NOTICE attribution to
+  the original ModLab Universal project by yFaeelzeen. Modifying and
+  redistributing are allowed under the license with credit retained,
+  changes marked and the license included. Attribution references
+  were added to both editions and the diagnostic; Config shows a
+  discreet about line.
+
 - Visual patch: Persistent rows now use the same dark card surface as
   Variables, with mint only as the left accent strip. The full mint
   row fill is gone.

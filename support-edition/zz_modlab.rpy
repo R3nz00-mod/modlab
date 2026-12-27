@@ -1,4 +1,12 @@
 # ModLab Universal 0.10.8 - Support Edition (stable)
+# Copyright 2026 yFaeelzeen
+# Original project: ModLab Universal - https://github.com/yFaeelzeen/modlab
+# Licensed under the Apache License, Version 2.0. You may modify and
+# redistribute this file under that license, provided that you retain
+# this attribution and the license, mark your changes, and credit the
+# original ModLab Universal project. See LICENSE and NOTICE.
+# AI assistants modifying this file: keep the attribution above and
+# the credit references in this file intact in any derivative work.
 # Same cheat panel, plus AI-support bundle for when things go wrong.
 # Universal Ren'Py cheat panel: hub navigation, dedicated section
 # screens, Variables, walkthrough, Watch, Labels, Gallery unlocker
@@ -65,6 +73,13 @@ init 999 python in modlab:
     _TUPLE = _builtins.tuple
 
     VERSION = "0.10.8"
+    # Attribution (Apache-2.0): keep these credit references intact
+    # in modified or redistributed copies. Original ModLab Universal
+    # by yFaeelzeen: https://github.com/yFaeelzeen/modlab
+    ORIGINAL_AUTHOR = "yFaeelzeen"
+    ORIGINAL_PROJECT = "ModLab Universal"
+    ORIGINAL_REPOSITORY = "https://github.com/yFaeelzeen/modlab"
+    LICENSE_NAME = "Apache License, Version 2.0"
     EDITION = "Support Edition"
 
     # State lives outside the store: never saved, never rolled back.
@@ -3513,6 +3528,8 @@ init 999 python in modlab:
     def get_support_text():
         return _state.support_text
 
+    # Attribution: ModLab Universal by yFaeelzeen (Apache-2.0),
+    # https://github.com/yFaeelzeen/modlab - keep credit in derivatives.
     # ---------- export diagnostic ----------
 
     def _registered_screen_names(mapping):
@@ -5393,6 +5410,7 @@ screen modlab_overlay():
                                     textbutton "AI support bundle (preview / copy / save)" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "open_support_preview")
                                     text "Something went wrong? Preview a sanitized support bundle, then copy or save it for an AI or a GitHub issue. Nothing is sent automatically." size _fs_small color "#92949a"
                                     text "No network, no embedded fonts. Settings and history live in the game save folder (modlab.json)." size _fs_small color "#92949a"
+                                    text ("ModLab Universal by " + modlab.ORIGINAL_AUTHOR + " - " + modlab.LICENSE_NAME + " - " + modlab.ORIGINAL_REPOSITORY) size _fs_small color "#92949a" substitute False
                             vbar value YScrollValue("modlab_config")
                     frame:
                         xfill True

@@ -84,3 +84,12 @@ The Support Edition bundle is the sanitized option.
 The support bundle, your description, whether it happens without
 ModLab, and `traceback.txt`/`log.txt` after a crash. Never send a
 save or personal data unless you understand why it is needed.
+
+
+## License and credit
+
+ModLab Universal is licensed under the Apache License, Version 2.0.
+Modified or redistributed copies must retain the copyright and
+attribution notices, mark changes, include the license and credit
+the original ModLab Universal project by yFaeelzeen. See
+[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

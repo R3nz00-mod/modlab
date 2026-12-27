@@ -12,6 +12,7 @@ One open `.rpy` file. No network, no embedded fonts, no external assets.
 ![Status](https://img.shields.io/badge/status-stable-2ef2a0?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
+![License](https://img.shields.io/badge/license-Apache--2.0-2ef2a0?style=flat-square)
 
 </div>
 
@@ -163,3 +164,14 @@ and back up your saves first.
   it too.
 - Ren'Py 7 compatibility is designed for, but not yet proven.
 - Full history in [`CHANGELOG.md`](CHANGELOG.md).
+
+
+## License
+
+ModLab Universal is open source under the
+[Apache License, Version 2.0](LICENSE). You may use, modify and
+redistribute it under that license, provided that you retain the
+copyright and attribution notices, mark your changes, include the
+license, and credit the original **ModLab Universal** project by
+**yFaeelzeen** (see [`NOTICE`](NOTICE)):
+https://github.com/yFaeelzeen/modlab

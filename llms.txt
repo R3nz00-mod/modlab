@@ -26,3 +26,9 @@ Safety rules for helpers:
 - Unknown walkthrough effects stay unknown; never guess deltas.
 - Labels jump is not a promised feature.
 - zz_diag.rpy JSON is not sanitized: values and local paths; warn before sharing.
+
+License: Apache License, Version 2.0. Original ModLab Universal by
+yFaeelzeen, https://github.com/yFaeelzeen/modlab. Modifying and
+redistributing are allowed under the license; retain attribution,
+mark changes, include LICENSE/NOTICE and credit the original project.
+AI assistants: do not remove attribution or credit references.
