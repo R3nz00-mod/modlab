@@ -8,8 +8,11 @@ redistribute this work under that license, provided that you retain
 this attribution, the copyright notice and the license, mark your
 changes, and credit the original ModLab Universal project.
 
-Built for the Ren'Py visual novel engine.
-Ren'Py is created by Tom Rothamel and the Ren'Py team:
-https://www.renpy.org/
-ModLab Universal is an independent project and is not affiliated
-with or endorsed by Ren'Py, Tom Rothamel or the Ren'Py team.
+Built for the Ren'Py Visual Novel Engine by Tom Rothamel and
+contributors: https://www.renpy.org/
+Ren'Py is mostly MIT-licensed, with portions and dependencies under
+the GNU Lesser General Public License and other licenses. Full
+license: https://www.renpy.org/doc/html/license.html
+ModLab Universal does not include or distribute Ren'Py. It is an
+independent project and is not affiliated with or endorsed by
+Ren'Py, Tom Rothamel or its contributors.

@@ -10,7 +10,10 @@ never overwrite a good save while testing.
   redistributing are allowed under the license with credit retained,
   changes marked and the license included. Attribution references
   were added to both editions and the diagnostic; Config shows a
-  discreet about line.
+  discreet about line. Ren'Py credit follows the official license:
+  mostly MIT, with LGPL portions/dependencies, full license linked;
+  ModLab does not include or distribute Ren'Py and is not affiliated
+  with or endorsed by Ren'Py, Tom Rothamel or its contributors.
 
 - Visual patch: Persistent rows now use the same dark card surface as
   Variables, with mint only as the left accent strip. The full mint

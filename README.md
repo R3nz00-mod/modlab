@@ -176,7 +176,11 @@ license, and credit the original **ModLab Universal** project by
 **yFaeelzeen** (see [`NOTICE`](NOTICE)):
 https://github.com/yFaeelzeen/modlab
 
-Built for the [Ren'Py](https://www.renpy.org/) visual novel engine.
-Ren'Py is created by Tom Rothamel and the Ren'Py team. ModLab
-Universal is an independent project and is not affiliated with or
-endorsed by Ren'Py, Tom Rothamel or the Ren'Py team.
+Built for the [Ren'Py Visual Novel Engine](https://www.renpy.org/)
+by Tom Rothamel and contributors. Ren'Py is mostly MIT-licensed,
+with portions and dependencies under the GNU Lesser General Public
+License and other licenses; see the
+[full Ren'Py license](https://www.renpy.org/doc/html/license.html).
+ModLab Universal does not include or distribute Ren'Py. It is an
+independent project and is not affiliated with or endorsed by
+Ren'Py, Tom Rothamel or its contributors.
