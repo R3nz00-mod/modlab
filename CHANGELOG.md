@@ -1,7 +1,68 @@
 # Changelog
 
-All notable changes to ModLab Universal. Testing phase: expect bugs,
-back up your saves, and never overwrite a good save while testing.
+All notable changes to ModLab Universal. Back up your saves, and
+never overwrite a good save while testing.
+
+## 0.9.1 — 2026-12-26 (stable)
+- Animations removed entirely: no ATL transforms, no animation
+  timer, no Animations toggle. Panel, tabs and values change
+  instantly. The black/mint canvas theme, procedural texture and
+  vector icons stay.
+- Settings from older versions load safely: unknown or legacy keys
+  in `modlab.json` are ignored instead of crashing or being stored
+  again. Watch is unchanged.
+
+## 0.9.0 — 2026-12-26
+- Black/mint theme drawn by code: rounded surfaces with shadow,
+  subtle dark procedural texture (cached per size) and vector icons
+  next to labels, all in the single file with the game's own font.
+  If canvas drawing fails, it falls back to plain surfaces.
+- Values stay normal size, same as their labels.
+
+## 0.8.0 — 2026-12-26
+- Walkthrough legend now lists every visible choice, numbered in
+  game order. `[no change]` only when the whole choice block is
+  recognized and harmless; jump/call/unknown function or code shows
+  `[unknown]` or `? name()`, never `[no change]`. Readable
+  conditionals show `maybe ...`, unresolved ones
+  `[conditional unknown]`, and known effects plus unknown remainder
+  `may be more`.
+- Legend/panel design refinement; diagnostic gained a per-choice
+  status.
+
+## 0.7.1 — 2026-12-26
+- Hidden-button recovery: with the MODLAB button hidden and the
+  panel closed, tapping the top-left corner (where the button was)
+  reopens the panel, so hiding the button can never lock the player
+  out on devices without Alt+M. Config explains it next to the
+  toggle.
+
+## 0.7.0 — 2026-12-26
+- Walkthrough position setting: Corner (default) or Inline
+  (experimental). Inline plates sit next to each choice, matched by
+  action/AST index, never intercept touch, and any mismatch falls
+  back to the corner legend.
+- Gain/loss/mixed/neutral annotation colors in both modes; the
+  +/- sign stays readable without color.
+
+## 0.6.1-0.6.3 — 2026-12-26
+- Design iterations after real-device feedback: oversized values
+  removed (values match label size), neutral charcoal/mint theme,
+  quieter tabs/chips/rows, framed search, fixed status footer.
+
+## 0.6.0 — 2026-12-26
+- Walkthrough point functions: safe static patterns such as
+  `add_*_points` and `modify_*_stat` with literal arguments are now
+  annotated readably, with the character, stat and literal value
+  shown next to the source function. The number shown is the literal argument and
+  the source function is named, so no final delta is promised. A
+  choice whose only effect is an unrecognized function now shows
+  `? name()` instead of silence, and the diagnostic distinguishes
+  `function_unknown` from `no_effect`. Nothing is executed.
+- Design pass: panel uses 96% of the screen, larger type and touch
+  targets, selected tab/chip backgrounds, framed search field, fixed
+  status footer, integrated walkthrough legend. No assets or fonts.
+  (Refined further in 0.6.1-0.9.1 below.)
 
 ## 0.5.1 — 2026-12-26
 - Diagnostic export now includes `walkthrough_debug`: toggle and panel

@@ -1,8 +1,11 @@
 # ModLab Universal - universal Ren'Py cheat (Laboratorio de Mods)
-# Stage 5.1: walkthrough debug diagnostic (no behavior change).
+# Stage 9: black A3 theme (v0.8) + canvas technique from the notebook
+# proof: rounded surfaces/shadow, dark procedural texture (cached),
+# vector icons, instant panel. Game font only, values normal size.
 # Clean-room original code, no network, no embedded fonts.
 # Ren'Py 7 (Python 2) and 8 (Python 3) compatible: no f-strings.
 # Drop this file into a game's game/ folder. Button MODLAB or Alt+M.
+# Button hidden in Config? Tap the top-left corner to reopen.
 
 default _modlab_open = False
 default _modlab_tab = "vars"
@@ -49,7 +52,7 @@ init 999 python in modlab:
     _SET = _builtins.set
     _TUPLE = _builtins.tuple
 
-    VERSION = "0.5.1"
+    VERSION = "0.9.1"
 
     # State lives outside the store: never saved, never rolled back.
     _state = _sys.modules.get("_modlab_state")
@@ -66,6 +69,7 @@ init 999 python in modlab:
             "show_watch": True,
             "auto_backup": True,
             "walkthrough": True,
+            "walkthrough_mode": "corner",  # "corner" or "inline"
             "mode": "lab",  # "lab" (everything) or "player" (known stats)
         }
     if not hasattr(_state, "backup_done"):
@@ -92,6 +96,10 @@ init 999 python in modlab:
         _state.walk_cache = {}
     if not hasattr(_state, "wt_sig"):
         _state.wt_sig = None
+    if not hasattr(_state, "canvas_ok"):
+        _state.canvas_ok = True
+    if not hasattr(_state, "canvas_cache"):
+        _state.canvas_cache = {}
     if not hasattr(_state, "context_id"):
         _state.context_id = "ctx-0-%d" % id(_state)
 
@@ -240,6 +248,9 @@ init 999 python in modlab:
                 for key in ("show_button", "show_watch", "auto_backup", "walkthrough"):
                     if isinstance(saved.get(key), bool):
                         _state.settings[key] = saved[key]
+                wt_mode = saved.get("walkthrough_mode")
+                if wt_mode in ("corner", "inline"):
+                    _state.settings["walkthrough_mode"] = wt_mode
                 mode = saved.get("mode")
                 if mode == "jogador":  # pre-0.3 Portuguese value
                     mode = "player"
@@ -262,13 +273,16 @@ init 999 python in modlab:
                 "show_watch": bool(s.get("show_watch", True)),
                 "auto_backup": bool(s.get("auto_backup", True)),
                 "walkthrough": bool(s.get("walkthrough", True)),
+                "walkthrough_mode": s.get("walkthrough_mode")
+                    if s.get("walkthrough_mode") in ("corner", "inline")
+                    else "corner",
                 "mode": s.get("mode") if s.get("mode") in ("lab", "player")
                         else "lab",
             }
         except Exception:
             return {"show_button": True, "show_watch": True,
                     "auto_backup": True, "walkthrough": True,
-                    "mode": "lab"}
+                    "walkthrough_mode": "corner", "mode": "lab"}
 
     # ---------- discovery and classification ----------
 
@@ -1458,9 +1472,18 @@ init 999 python in modlab:
 
     def set_setting(key, value):
         _ensure_state()
-        if key in ("show_button", "show_watch", "auto_backup", "walkthrough"):
+        if key in ("show_button", "show_watch", "auto_backup",
+                   "walkthrough"):
             value = bool(value)
-        elif key == "mode" and value not in ("lab", "player"):
+        elif key == "mode":
+            if value not in ("lab", "player"):
+                return
+        elif key == "walkthrough_mode":
+            if value not in ("corner", "inline"):
+                return
+        else:
+            # Unknown or legacy keys (e.g. from older versions) are
+            # ignored instead of being stored again.
             return
         _state.settings[key] = value
         save_state()
@@ -1468,6 +1491,10 @@ init 999 python in modlab:
 
     def toggle_setting(key):
         set_setting(key, not safe_settings().get(key))
+        if key == "show_button" and not safe_settings().get(key):
+            _set_msg("Button hidden. Tap the top-left corner "
+                     "or press Alt+M to reopen ModLab.")
+            _restart()
 
     def set_tab(tab):
         store._modlab_tab = tab
@@ -1757,17 +1784,92 @@ init 999 python in modlab:
             return "'" + text + "'"
         return str(val)
 
+    _WT_CALL_VERBS = ("add", "modify", "change", "increase",
+                      "decrease", "adjust", "update", "set")
+    _WT_CALL_NOUNS = ("point", "points", "stat", "stats", "love",
+                      "trust", "affection", "relationship", "score",
+                      "journey", "corruption", "submission")
+
+    def _wt_call_name(node):
+        # Plain or dotted function name from a Call node, else None.
+        try:
+            return _wt_target(node.func)
+        except Exception:
+            return None
+
+    def _wt_mark_unknown(state, conditional):
+        state["unknown"] = True
+        if conditional:
+            state["conditional_unknown"] = True
+        else:
+            state["unconditional_unknown"] = True
+
+    def _wt_call_effect(call, prefix, state):
+        """Readable annotation for a safe point/stat call, else None.
+
+        Safe means: name contains a known verb and noun (add_*_points,
+        modify_*_stat, change_love, ...), every argument is a literal,
+        and the last argument is a number. The label is built only from
+        the literal string args, e.g. add_points("Name", "stat", 1)
+        -> "Name stat 1 via add_points". Anything else is recorded
+        in state["functions"] so the choice shows "? name()" instead of
+        silence, and the debug can tell function_unknown from no_effect.
+        """
+        name = _wt_call_name(call)
+        short = name.split(".")[-1] if name else None
+        if not short:
+            _wt_mark_unknown(state, bool(prefix))
+            return None
+        lowered = short.lower()
+        parts = [part for part in lowered.split("_") if part]
+        safe_name = any(part in _WT_CALL_VERBS for part in parts) \
+            and any(part in _WT_CALL_NOUNS for part in parts)
+        args = []
+        literal = True
+        for arg in getattr(call, "args", []) or []:
+            ok, val = _wt_literal(arg)
+            if not ok:
+                literal = False
+                break
+            args.append(val)
+        keywords = getattr(call, "keywords", []) or []
+        if keywords:
+            literal = False
+        if not safe_name or not literal or not args \
+                or not isinstance(args[-1], (int, float)) \
+                or isinstance(args[-1], bool):
+            _wt_mark_unknown(state, bool(prefix))
+            state.setdefault("functions", [])
+            if short not in state["functions"]:
+                state["functions"].append(short)
+            return None
+        amount = args[-1]
+        labels = [str(arg) for arg in args[:-1]
+                  if isinstance(arg, _STRING_TYPES) and arg]
+        if not labels:
+            # Derive the stat from the name: add_love_points(3) -> love.
+            middle = [part for part in parts
+                      if part not in _WT_CALL_VERBS
+                      and part not in ("point", "points", "stat",
+                                       "stats")]
+            labels = middle[:2]
+        # Show the source function and the literal argument only:
+        # the function may clamp or invert it, so no delta is promised.
+        return (prefix + " ".join(labels) + " "
+                + _wt_fmt_value(amount)
+                + " via " + short).strip()
+
     def _wt_python_effects(source, conditional, effects, state):
         try:
             tree = _ast.parse(source)
         except Exception:
-            state["unknown"] = True
+            _wt_mark_unknown(state, conditional)
             return
         for node in tree.body:
             try:
                 _wt_py_node(node, conditional, effects, state)
             except Exception:
-                state["unknown"] = True
+                _wt_mark_unknown(state, conditional)
 
     def _wt_py_node(node, conditional, effects, state):
         prefix = "maybe " if conditional else ""
@@ -1782,7 +1884,7 @@ init 999 python in modlab:
                 effects.append(prefix + target + " " + sign
                                + _wt_fmt_value(abs(amount)))
             else:
-                state["unknown"] = True
+                _wt_mark_unknown(state, conditional)
             return
         if isinstance(node, _ast.Assign) and len(node.targets) == 1:
             target = _wt_target(node.targets[0])
@@ -1791,7 +1893,7 @@ init 999 python in modlab:
                 effects.append(prefix + target + " = "
                                + _wt_fmt_value(val))
             else:
-                state["unknown"] = True
+                _wt_mark_unknown(state, conditional)
             return
         if isinstance(node, _ast.If):
             for sub in node.body + node.orelse:
@@ -1802,15 +1904,27 @@ init 999 python in modlab:
                 _wt_py_node(sub, True, effects, state)
             return
         if isinstance(node, _ast.Expr):
-            # A bare call: effect unknown, never executed or guessed.
-            state["unknown"] = True
+            # A bare call: recognized statically when it matches a safe
+            # point/stat pattern with literal args; otherwise recorded
+            # as an unknown function. Never executed or guessed.
+            if isinstance(node.value, _ast.Call):
+                note = _wt_call_effect(node.value, prefix, state)
+                if note:
+                    effects.append(note)
+                return
+            ok, _val = _wt_literal(node.value)
+            if not ok:
+                _wt_mark_unknown(state, conditional)
             return
-        if isinstance(node, (_ast.Pass, _ast.Import, _ast.ImportFrom)):
+        if isinstance(node, _ast.Pass):
             return
-        state["unknown"] = True
+        _wt_mark_unknown(state, conditional)
 
     def _wt_block_effects(block, conditional, effects, state, depth):
-        if not block or depth > 6:
+        if depth > 6:
+            _wt_mark_unknown(state, conditional)
+            return
+        if not block:
             return
         for stmt in block:
             try:
@@ -1822,7 +1936,7 @@ init 999 python in modlab:
                         _wt_python_effects(source, conditional,
                                            effects, state)
                     else:
-                        state["unknown"] = True
+                        _wt_mark_unknown(state, conditional)
                 elif name == "If":
                     for entry in getattr(stmt, "entries", []) or []:
                         _wt_block_effects(entry[1], True, effects,
@@ -1830,26 +1944,48 @@ init 999 python in modlab:
                 elif name == "While":
                     _wt_block_effects(getattr(stmt, "block", None), True,
                                       effects, state, depth + 1)
-                elif name in ("Jump", "Call", "Menu"):
+                elif name in ("Jump", "Call", "Menu", "Return"):
                     # Downstream effects are not claimed.
-                    state["unknown"] = True
+                    _wt_mark_unknown(state, conditional)
+                elif name in ("Say", "TranslateSay", "Pass", "With",
+                              "Show", "Scene", "Hide"):
+                    # Harmless allowlist for a "no change" claim. A
+                    # dynamic display expression can run game code, so
+                    # that form is unknown instead of harmless.
+                    sdict = getattr(stmt, "__dict__", None) or {}
+                    if sdict.get("expression"):
+                        _wt_mark_unknown(state, conditional)
                 else:
+                    # Unknown container/statement: still collect any
+                    # readable effects inside, but never claim the
+                    # result is complete.
+                    _wt_mark_unknown(state, conditional)
                     sub = getattr(stmt, "block", None)
-                    if isinstance(sub, (_LIST, _TUPLE)) and sub and \
-                            type(sub[0]).__name__ not in ("Say",):
+                    if isinstance(sub, (_LIST, _TUPLE)) and sub:
                         _wt_block_effects(sub, conditional, effects,
                                           state, depth + 1)
             except Exception:
-                state["unknown"] = True
+                _wt_mark_unknown(state, conditional)
 
-    def choice_effects(block):
-        """Static annotation strings for one choice block (read-only)."""
+    def choice_info(block):
+        """Annotation info for one choice block. Read-only.
+
+        Every choice gets an annotation. "no change" is claimed only
+        when the whole block was recognized and harmless/effect-free.
+        Jump/call/return, unknown Python/functions/statements and
+        unresolved conditionals stay "unknown" (or "conditional
+        unknown" when the unknown part is conditional), never a false
+        "no change". Known effects plus an unknown remainder say
+        "may be more".
+        """
         effects = []
-        state = {"unknown": False}
+        state = {"unknown": False, "conditional_unknown": False,
+                 "unconditional_unknown": False, "functions": []}
         try:
             _wt_block_effects(block, False, effects, state, 0)
         except Exception:
-            return []
+            return {"effects": ["unknown"], "functions": [],
+                    "unknown": True, "status": "unknown"}
         seen = []
         for effect in effects:
             if effect not in seen:
@@ -1857,9 +1993,39 @@ init 999 python in modlab:
         shown = seen[:5]
         if len(seen) > 5:
             shown.append("+" + str(len(seen) - 5) + " more")
-        if state["unknown"] and shown:
-            shown.append("?")
-        return shown
+        conditional_only = bool(state["conditional_unknown"]
+                                and not state["unconditional_unknown"])
+        if shown and state["unknown"]:
+            shown.append("conditional: may be more" if conditional_only
+                         else "may be more")
+            status = "partial"
+        elif shown:
+            status = "conditional" if any(
+                effect.startswith("maybe ") for effect in shown) \
+                else "effects"
+        elif state["functions"]:
+            # Only unknown function call(s): name them, never guess.
+            for fname in state["functions"][:2]:
+                shown.append("? " + fname + "()")
+            if conditional_only:
+                shown.append("conditional")
+            status = "function_unknown"
+        elif state["unknown"]:
+            shown.append("conditional unknown" if conditional_only
+                         else "unknown")
+            status = "conditional_unknown" if conditional_only \
+                else "unknown"
+        else:
+            shown.append("no change")
+            status = "no_change"
+        return {"effects": shown,
+                "functions": list(state["functions"]),
+                "unknown": bool(state["unknown"]),
+                "status": status}
+
+    def choice_effects(block):
+        """Static annotation strings for one choice block (read-only)."""
+        return choice_info(block)["effects"]
 
     def _wt_node_effects(node):
         key = getattr(node, "name", None)
@@ -1870,12 +2036,11 @@ init 999 python in modlab:
         result = []
         for item in getattr(node, "items", []) or []:
             try:
-                if len(item) > 2 and item[2]:
-                    result.append(choice_effects(item[2]))
-                else:
-                    result.append([])
+                result.append(choice_info(
+                    item[2] if len(item) > 2 else None))
             except Exception:
-                result.append([])
+                result.append({"effects": ["unknown"], "functions": [],
+                               "unknown": True, "status": "unknown"})
         if len(_state.walk_cache) > 512:
             _state.walk_cache.clear()
         _state.walk_cache[cache_key] = result
@@ -1896,9 +2061,10 @@ init 999 python in modlab:
             "action.value index into the AST menu.",
         "index_out_of_range": "Every item index falls outside the "
             "AST menu items.",
-        "no_annotatable_effects": "Menu matched, but no choice has a "
-            "statically annotatable effect (jump/call/function or "
-            "no effect).",
+        "no_annotatable_effects": "Menu matched, but no showing "
+            "choice could be listed.",
+        "function_unknown": "Legacy code: unknown functions are now "
+            "listed per choice instead of silencing the legend.",
         "exception": "Walkthrough collection raised an exception.",
     }
 
@@ -1942,6 +2108,8 @@ init 999 python in modlab:
             panel_open = bool(ui_state()["open"])
             if build_debug:
                 debug["toggle_on"] = toggle
+                debug["walkthrough_mode"] = safe_settings().get(
+                    "walkthrough_mode", "corner")
                 debug["panel_open"] = panel_open
                 debug["current_label"] = _wt_safe_text(
                     get_current_label())
@@ -2006,8 +2174,12 @@ init 999 python in modlab:
                                 item[1] if len(item) > 1 else None),
                             "has_block": bool(
                                 len(item) > 2 and item[2]),
-                            "effects": effects_by_index[pos]
+                            "effects": effects_by_index[pos]["effects"]
                                 if pos < len(effects_by_index) else [],
+                            "functions": effects_by_index[pos]["functions"]
+                                if pos < len(effects_by_index) else [],
+                            "status": effects_by_index[pos].get("status")
+                                if pos < len(effects_by_index) else None,
                         })
                     except Exception:
                         ast_items.append({"index": pos,
@@ -2064,20 +2236,19 @@ init 999 python in modlab:
                         item_debug.append(entry)
                         continue
                     in_range += 1
-                    effects = effects_by_index[index]
+                    info = effects_by_index[index]
+                    effects = info["effects"]
                     if build_debug:
                         entry["effects"] = effects
-                    if not effects:
-                        entry["skip_reason"] = "no_annotatable_effects"
-                        item_debug.append(entry)
-                        continue
+                        entry["functions"] = info["functions"]
+                        entry["status"] = info.get("status")
                     text = caption
                     # Strip simple text tags for the reference label.
                     text = _re.sub(r"\{[^}]*\}", "", text)
                     text = text.replace("[[", "[").replace("{{", "{")
                     if len(text) > 42:
                         text = text[:41] + "~"
-                    lines.append((text, ", ".join(effects)))
+                    lines.append((text, ", ".join(effects), index, tuple(effects)))
                     entry["skip_reason"] = None
                     item_debug.append(entry)
                 except Exception as e:
@@ -2087,7 +2258,9 @@ init 999 python in modlab:
                     continue
             if build_debug:
                 debug["items"] = item_debug
-            lines = lines[:8]
+            # Every showing choice is listed, in game order. The
+            # overlay shrinks its type/spacing for long menus instead
+            # of dropping choices.
             if lines:
                 reason = "ok"
             elif valid_index == 0:
@@ -2116,7 +2289,7 @@ init 999 python in modlab:
         if not toggle:
             reason = "toggle_off"
         if build_debug:
-            debug["lines"] = [[text, note] for text, note in lines]
+            debug["lines"] = [[e[0], e[1]] for e in lines]
             debug["lines_shown_now"] = len(lines) \
                 if toggle and not panel_open else 0
             _wt_reason(debug, reason, build_debug)
@@ -2142,17 +2315,307 @@ init 999 python in modlab:
                     "reason": _WT_REASONS["exception"],
                     "error": type(e).__name__ + ": " + str(e)}
 
+    def wt_tone(effects):
+        """gain/loss/mixed/neutral from annotation signs (color aid
+        only; the + and - signs stay readable without color)."""
+        gain = loss = False
+        for effect in effects or []:
+            if " +" in effect:
+                gain = True
+            if " -" in effect:
+                loss = True
+            if effect in ("unknown", "conditional unknown") or \
+                    effect.startswith("? ") or \
+                    "may be more" in effect:
+                return "mixed"
+        if gain and loss:
+            return "mixed"
+        if gain:
+            return "gain"
+        if loss:
+            return "loss"
+        return "neutral"
+
+    _WT_COLORS = {"gain": "#55dda0", "loss": "#ff7777",
+                  "mixed": "#e8c476", "neutral": "#d5dce5"}
+
+    def wt_color(effects):
+        return _WT_COLORS.get(wt_tone(effects), "#d5dce5")
+
+    def _wt_focus_rects():
+        """{ast_index: (x, y, w, h)} for choice buttons, or {}.
+
+        Reads the engine focus list (bounds of every focusable widget
+        from the last render) and matches each entry to a menu item by
+        its action value, never by text or position. Any ambiguity
+        (duplicate index, unreadable entry) drops that index, which
+        makes the caller fall back to the corner legend. Read-only.
+        """
+        rects = {}
+        try:
+            import renpy.display.focus as _focus
+            for entry in list(getattr(_focus, "focus_list", []) or []):
+                try:
+                    # __dict__ reads only: no getter/property of a
+                    # game displayable ever runs for positioning.
+                    edict = getattr(entry, "__dict__", None) or {}
+                    screen = edict.get("screen")
+                    sdict = getattr(screen, "__dict__", None) or {}
+                    screen = sdict.get("screen_name", screen)
+                    name = screen[0] if isinstance(
+                        screen, (_LIST, _TUPLE)) and screen else screen
+                    if name != "choice":
+                        continue
+                    widget = edict.get("widget")
+                    wdict = getattr(widget, "__dict__", None) or {}
+                    action = wdict.get("action")
+                    actions = action if isinstance(
+                        action, (_LIST, _TUPLE)) else [action]
+                    values = []
+                    for act in actions:
+                        adict = getattr(act, "__dict__", None) or {}
+                        value = adict.get("value")
+                        if isinstance(value, _INT_TYPES) and not \
+                                isinstance(value, bool):
+                            values.append(value)
+                    if len(values) != 1:
+                        continue
+                    x, y = edict.get("x"), edict.get("y")
+                    w, h = edict.get("w"), edict.get("h")
+                    if None in (x, y, w, h) or w <= 0 or h <= 0:
+                        continue
+                    if values[0] in rects:
+                        rects[values[0]] = None  # ambiguous
+                    else:
+                        rects[values[0]] = (float(x), float(y),
+                                            float(w), float(h))
+                except Exception:
+                    continue
+        except Exception:
+            return {}
+        return rects
+
+    def walkthrough_inline():
+        """[(annotation, effects, x, y, w, h)] beside each choice.
+
+        Only when the player chose inline mode AND every annotated
+        choice matched exactly one on-screen button; otherwise []
+        and the overlay shows the corner legend instead. The plates
+        are plain text frames (no button, no action), placed beside
+        the choice, so they never intercept the tap.
+        """
+        try:
+            if safe_settings().get("walkthrough_mode") != "inline":
+                return []
+            lines = _wt_collect(False)[0]
+            if not lines:
+                return []
+            rects = _wt_focus_rects()
+            sw = float(config.screen_width)
+            sh = float(config.screen_height)
+            out = []
+            for _text, ann, index, effects in lines:
+                rect = rects.get(index)
+                if not rect:
+                    return []  # not all matched: corner fallback
+                x, y, w, h = rect
+                if x < 0 or y < 0 or x + w > sw or y + h > sh:
+                    return []
+                out.append((ann, effects, x, y, w, h))
+            return out
+        except Exception:
+            return []
+
+    def wt_mode_label():
+        mode = safe_settings().get("walkthrough_mode", "corner")
+        return "Walkthrough position: " + (
+            "Inline (experimental)" if mode == "inline"
+            else "Corner") + " (tap to switch)"
+
     def wt_tick():
         # Overlay screens are not re-evaluated when a menu opens, so a
         # timer polls the annotation signature and only restarts the
         # interaction when it actually changed.
         try:
-            sig = tuple(walkthrough_lines())
+            sig = (tuple(walkthrough_lines()),
+                   tuple(walkthrough_inline()),
+                   safe_settings().get("walkthrough_mode"))
             if sig != _state.wt_sig:
                 _state.wt_sig = sig
                 _restart()
         except Exception:
             pass
+
+
+    # ---------- canvas-drawn dark surfaces ----------
+    # Claude direction: rects/circles only, opaque offset-4 shadow, no
+    # gradient. Any canvas failure falls back to a plain Solid:
+    # decoration must never take the panel (or the game) down.
+    def _rgba(hex_color):
+        h = hex_color.lstrip("#")
+        if len(h) == 6:
+            h += "ff"
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4, 6))
+
+    def _rounded(cv, color, x, y, w, h, r):
+        r = max(0, min(int(r), int(w) // 2, int(h) // 2))
+        if r <= 0:
+            cv.rect(color, (x, y, w, h))
+            return
+        cv.rect(color, (x + r, y, w - 2 * r, h))
+        cv.rect(color, (x, y + r, w, h - 2 * r))
+        for cx, cy in ((x + r, y + r), (x + w - r, y + r),
+                       (x + r, y + h - r), (x + w - r, y + h - r)):
+            cv.circle(color, (cx, cy), r)
+
+    class _CanvasBg(_exports.Displayable):
+        def __init__(self, kind, fill=None, radius=14, **properties):
+            super(_CanvasBg, self).__init__(**properties)
+            self.kind = kind
+            self.fill = fill
+            self.radius = radius
+
+        def visit(self):
+            return []
+
+        def _grain(self, cv, w, h, dots, fibers):
+            # Deterministic dark grain/fiber: same size, same texture.
+            # Cached by render() below, so each size is drawn once.
+            seed = (w * 73856093) ^ (h * 19349663) ^ len(self.kind)
+            def rnd():
+                seed_holder[0] = (seed_holder[0] * 1103515245 + 12345) & 0x7fffffff
+                return seed_holder[0]
+            seed_holder = [seed or 1]
+            dark = (0, 0, 0, 34)
+            light = (255, 255, 255, 13)
+            for _i in range(dots):
+                x = rnd() % max(1, w - 8) + 4
+                y = rnd() % max(1, h - 8) + 4
+                cv.rect(dark if _i % 3 else light, (x, y, 2, 1))
+            for _i in range(fibers):
+                x = rnd() % max(1, w - 30) + 6
+                y = rnd() % max(1, h - 12) + 6
+                ln = 8 + rnd() % 18
+                cv.line((46, 242, 160, 12), (x, y), (x + ln, y + (rnd() % 3) - 1), 1)
+            # Soft vignette: translucent edge bands, no gradient fill.
+            for i in range(6):
+                a = 22 - i * 3
+                cv.rect((0, 0, 0, a), (i, i, w - 2 * i, 1))
+                cv.rect((0, 0, 0, a), (i, h - 1 - i, w - 2 * i, 1))
+                cv.rect((0, 0, 0, a), (i, i, 1, h - 2 * i))
+                cv.rect((0, 0, 0, a), (w - 1 - i, i, 1, h - 2 * i))
+
+        def _icon(self, cv, w, h):
+            name = self.kind[5:]
+            c = _rgba(self.fill or "#f5f5f4")
+            u = max(2, min(w, h) // 8)
+            cx, cy = w // 2, h // 2
+            if name == "pin":
+                cv.circle(c, (cx, cy - u), u + 2)
+                cv.polygon(c, [(cx - u, cy), (cx + u, cy), (cx, h - 2)])
+                cv.circle((18, 19, 21, 255), (cx, cy - u), max(1, u // 2))
+            elif name == "search":
+                cv.circle(c, (cx - u // 2, cy - u // 2), u + 2, u)
+                cv.line(c, (cx + u, cy + u), (w - 2, h - 2), u + 1)
+            elif name == "close":
+                cv.line(c, (u, u), (w - u, h - u), u + 1)
+                cv.line(c, (w - u, u), (u, h - u), u + 1)
+            elif name == "edit":
+                cv.polygon(c, [(u, h - u), (u + 1, h - 2 * u),
+                               (w - 2 * u, u), (w - u, 2 * u),
+                               (2 * u, h - u - 1)])
+                cv.line(c, (u, h - 1), (w - u, h - 1), u)
+            elif name in ("chevron_down", "chevron_up"):
+                dy = u if name == "chevron_down" else -u
+                cv.line(c, (u, cy - dy), (cx, cy + dy), u + 1)
+                cv.line(c, (cx, cy + dy), (w - u, cy - dy), u + 1)
+            elif name in ("arrow_left", "arrow_right"):
+                dx = -1 if name == "arrow_left" else 1
+                cv.line(c, (u, cy), (w - u, cy), u + 1)
+                cv.line(c, (cx + dx * u, u), (cx + dx * 2 * u, cy), u + 1)
+                cv.line(c, (cx + dx * u, h - u), (cx + dx * 2 * u, cy), u + 1)
+
+        def render(self, width, height, st, at):
+            w = max(1, int(width))
+            h = max(1, int(height))
+            key = (self.kind, self.fill, self.radius, w, h)
+            cached = _state.canvas_cache.get(key)
+            if cached is not None and _state.canvas_ok:
+                rv = _exports.Render(w, h)
+                rv.blit(cached, (0, 0))
+                return rv
+            rv = _exports.Render(w, h)
+            try:
+                if not _state.canvas_ok:
+                    raise RuntimeError("canvas disabled")
+                cv = rv.canvas()
+                kind = self.kind
+                if kind == "panel":
+                    _rounded(cv, _rgba("#050607"), 4, 4, w - 4, h - 4, 20)
+                    _rounded(cv, _rgba("#34363b"), 0, 0, w - 4, h - 4, 20)
+                    _rounded(cv, _rgba("#121315"), 1, 1, w - 6, h - 6, 19)
+                    # Subtle dark texture only on the panel background.
+                    self._grain(cv, w - 4, h - 4, 650, 80)
+                elif kind == "card":
+                    _rounded(cv, _rgba("#0a0b0c"), 4, 4, w - 4, h - 4, 14)
+                    _rounded(cv, _rgba("#0a0b0c"), 0, 0, w - 4, h - 4, 14)
+                    _rounded(cv, _rgba("#222327"), 1, 1, w - 6, h - 6, 13)
+                    # Mint index strip on the left edge.
+                    cv.rect(_rgba("#2ef2a0"), (1, 12, 8, max(0, h - 28)))
+                    cv.circle(_rgba("#2ef2a0"), (5, 12), 4)
+                    cv.circle(_rgba("#2ef2a0"), (5, h - 16), 4)
+                    self._grain(cv, w - 4, h - 4, 70, 10)
+                elif kind == "value":
+                    # Value badge: rounded surface, normal-size text.
+                    _rounded(cv, _rgba("#34363b"), 0, 0, w, h, 9)
+                    _rounded(cv, _rgba(self.fill or "#1c2620"),
+                             1, 1, w - 2, h - 2, 8)
+                elif kind == "tab":
+                    fill = _rgba(self.fill or "#1a1b1e")
+                    _rounded(cv, fill, 0, 0, w, h, 12)
+                    cv.rect(fill, (0, h // 2, w, h - h // 2))
+                elif kind == "legend":
+                    _rounded(cv, _rgba("#050607"), 4, 4, w - 4, h - 4, 14)
+                    _rounded(cv, _rgba("#2b2c30"), 0, 0, w - 4, h - 4, 14)
+                    _rounded(cv, _rgba("#111214f7"), 1, 1, w - 6, h - 6, 13)
+                    self._grain(cv, w - 4, h - 4, 130, 16)
+                elif kind.startswith("icon:"):
+                    self._icon(cv, w, h)
+                else:  # button / chip / ghost-hover
+                    fill = _rgba(self.fill or "#222327")
+                    if self.kind == "button":
+                        _rounded(cv, _rgba("#0a0b0c"), 2, 3, w - 2, h - 3,
+                                 self.radius)
+                    _rounded(cv, _rgba("#34363b"), 0, 0, w - 2, h - 3,
+                             self.radius)
+                    _rounded(cv, fill, 1, 1, w - 4, h - 5,
+                             max(0, self.radius - 1))
+                if len(_state.canvas_cache) > 96:
+                    _state.canvas_cache.clear()
+                _state.canvas_cache[key] = rv
+            except Exception:
+                _state.canvas_ok = False
+                _state.canvas_cache.clear()
+                try:
+                    solid = _exports.render(
+                        store.Solid(self.fill or "#121315"),
+                        w, h, st, at)
+                    rv.blit(solid, (0, 0))
+                except Exception:
+                    pass
+            return rv
+
+    def canvas_bg(kind, fill=None, radius=14):
+        if not _state.canvas_ok:
+            return store.Solid(fill or "#121315")
+        try:
+            return _CanvasBg(kind, fill, radius)
+        except Exception:
+            _state.canvas_ok = False
+            return store.Solid(fill or "#121315")
+
+    def icon(name, color="#a8a9ad"):
+        return canvas_bg("icon:" + name, color, 0)
 
     # ---------- panel and hooks ----------
 
@@ -2173,6 +2636,31 @@ init 999 python in modlab:
             close_panel()
         else:
             open_panel()
+
+    # Recovery hotspot: show_button=False persists in modlab.json in the
+    # save folder, so reinstalling this file does not bring the button
+    # back, and phones have no Alt+M. While the button is hidden and the
+    # panel is closed, a small invisible zone in the top-left corner
+    # (where the button was) reopens the panel on tap. It exists only in
+    # that state, so it never blocks the game beyond that small corner.
+    def recovery_hotspot_size(screen_w=None, screen_h=None):
+        try:
+            sw = int(screen_w or config.screen_width)
+            sh = int(screen_h or config.screen_height)
+        except Exception:
+            sw, sh = 1280, 720
+        width = int(max(64, min(132, sw * 0.07)))
+        height = int(max(56, min(96, sh * 0.09)))
+        return (width, height)
+
+    def recovery_hotspot_active(settings=None):
+        try:
+            current = settings if isinstance(settings, _DICT) \
+                else safe_settings()
+            return (not current.get("show_button", True)
+                    and not ui_state()["open"])
+        except Exception:
+            return False
 
     _old_label_callback = [None]
 
@@ -2233,6 +2721,24 @@ init 999 python in modlab:
         except Exception:
             pass
 
+    try:
+        # Styles execute before init 999 python, so canvas backgrounds
+        # for button/tab/chip/ghost are applied here, after the class.
+        _st = store.style
+        _st.modlab_button.background = canvas_bg("button", "#222327", 10)
+        _st.modlab_button.hover_background = canvas_bg("button", "#1c2620", 10)
+        _st.modlab_button.selected_background = canvas_bg("button", "#1c2620", 10)
+        _st.modlab_button.insensitive_background = canvas_bg("button", "#17181b", 10)
+        _st.modlab_tab.background = canvas_bg("tab", "#1a1b1e")
+        _st.modlab_tab.hover_background = canvas_bg("tab", "#222327")
+        _st.modlab_tab.selected_background = canvas_bg("tab", "#2b2c30")
+        _st.modlab_chip.background = canvas_bg("button", "#1a1b1e", 24)
+        _st.modlab_chip.hover_background = canvas_bg("button", "#2b2c30", 24)
+        _st.modlab_chip.selected_background = canvas_bg("button", "#1c2620", 24)
+        _st.modlab_ghost.hover_background = canvas_bg("button", "#1c2620", 10)
+        _st.modlab_ghost.selected_background = canvas_bg("button", "#1c2620", 10)
+    except Exception:
+        _state.canvas_ok = False
     _install_hooks()
     _register_callback("start_callbacks", _install_hooks)
     _register_callback("after_load_callbacks", _after_load)
@@ -2246,14 +2752,23 @@ screen modlab_overlay():
     $ _settings = modlab.safe_settings()
     $ _sw = config.screen_width
     $ _sh = config.screen_height
-    $ _pw = min(1180, int(_sw * 0.96))
-    $ _ph = min(1100, int(_sh * 0.94)) if _sh > _sw else min(680, int(_sh * 0.94))
-    $ _scale = max(0.85, min(1.05, _sw / 900.0)) if _sh > _sw else max(0.72, min(1.1, min(_sw / 1280.0, _sh / 720.0)))
-    $ _fs = int(24 * _scale)
+    $ _pw = int(_sw * 0.96)
+    $ _ph = int(_sh * 0.94)
+    $ _scale = max(0.9, min(1.1, min(_sw / 720.0, _sh / 1280.0))) if _sh > _sw else max(0.8, min(1.35, min(_sw / 1280.0, _sh / 720.0)))
+    $ _fs = int(25 * _scale)
     $ _fs_small = int(20 * _scale)
     $ _fs_title = int(32 * _scale)
-    $ _narrow = _pw < 820
-    $ _list_h = max(180, _ph - int(300 * _scale))
+    # Values stay the same size as their label: readable, never hero-sized.
+    $ _fs_value = _fs
+    $ _btn_h = int(52 * _scale)
+    $ _narrow = _pw < 900
+    $ _row_pad = (int((13 if _narrow else 22) * _scale), int(15 * _scale))
+    $ _padl = int(28 * _scale) if _narrow else int(42 * _scale)
+    $ _padr = int(28 * _scale) if _narrow else int(42 * _scale)
+    $ _cw = _pw - _padl - _padr
+    $ _fs_tab = _fs_small if _narrow else _fs
+    $ _list_h = max(140, _ph - (int(660 * _scale) if _narrow else int(450 * _scale)))
+    $ _icon = int((16 if _narrow else 20) * _scale)
 
     key "alt_K_m" action Function(modlab._ui, "toggle_panel")
 
@@ -2263,33 +2778,86 @@ screen modlab_overlay():
     if _settings.get("show_button", True):
         textbutton "MODLAB":
             align (0.0, 0.0)
+            background "#121315"
+            hover_background "#1c2620"
+            text_color "#2ef2a0"
+            text_bold True
             text_size _fs_small
             action Function(modlab._ui, "toggle_panel")
+    elif modlab.recovery_hotspot_active(_settings):
+        # Invisible recovery zone: tap the corner where the button was.
+        button:
+            style "modlab_hotspot"
+            align (0.0, 0.0)
+            xysize modlab.recovery_hotspot_size(_sw, _sh)
+            action Function(modlab._ui, "toggle_panel")
+            null
 
     if not _s["open"] and _settings.get("show_watch", True) and modlab.safe_watch_paths():
         frame:
             align (1.0, 0.0)
-            background "#101418cc"
-            padding (14, 10)
+            background modlab.canvas_bg("legend")
+            padding (16, 12)
             vbox:
-                spacing 2
+                spacing 4
                 for _w in modlab.watch_entries():
-                    text (_w["path"] + ": " + _w["display"]) size _fs_small color "#9fd8c9" substitute False
+                    text (_w["path"] + ": " + _w["display"]) size _fs_small color "#92949a" substitute False
 
     if not _s["open"]:
-        $ _wt_lines = modlab.walkthrough_lines()
-        if _wt_lines:
-            frame:
-                align (0.0, 1.0)
-                xoffset 12
-                yoffset -12
-                background "#101418cc"
-                padding (14, 10)
-                vbox:
-                    spacing 2
-                    text "Walkthrough" size _fs_small color "#2ef2a0"
-                    for _wt_text, _wt_ann in _wt_lines:
-                        text (_wt_text + "  " + chr(91) + _wt_ann + chr(93)) size _fs_small color "#ffffff" substitute False
+        $ _wt_inline = modlab.walkthrough_inline()
+        if _wt_inline:
+            for _wt_ann, _wt_effects, _wt_x, _wt_y, _wt_w, _wt_h in _wt_inline:
+                $ _wt_right = (_wt_x + _wt_w) < (_sw * 0.70)
+                frame:
+                    xanchor (0.0 if _wt_right else 1.0)
+                    xpos (int(_wt_x + _wt_w + 14) if _wt_right else int(_wt_x - 14))
+                    yanchor 0.5
+                    ypos int(_wt_y + _wt_h / 2)
+                    background modlab.canvas_bg("legend")
+                    padding (12, 7)
+                    text (chr(91) + _wt_ann + chr(93)) size _fs_small color modlab.wt_color(_wt_effects) substitute False
+        else:
+            $ _wt_lines = modlab.walkthrough_lines()
+            if _wt_lines:
+                $ _wt_dense = len(_wt_lines) > 6
+                $ _wt_fs = _fs_small if _wt_dense else _fs
+                $ _wt_ann_fs = int(_fs_small * 0.88) if _wt_dense else _fs_small
+                $ _wt_w = int(_sw * (0.90 if _sh > _sw else 0.46))
+                frame:
+                    align (0.0, 1.0)
+                    xoffset 18
+                    yoffset -18
+                    xsize _wt_w
+                    background modlab.canvas_bg("legend")
+                    padding (18, 14)
+                    frame:
+                        background "#00000000"
+                        padding (0, 0)
+                        vbox:
+                            spacing (5 if _wt_dense else 8)
+                            hbox:
+                                spacing 10
+                                frame:
+                                    yalign 0.5
+                                    background "#2ef2a0"
+                                    padding (0, 0)
+                                    xsize 8
+                                    ysize 8
+                                    null
+                                text "Walkthrough" size _fs_small color "#f5f5f4" bold True
+                                text (str(len(_wt_lines)) + " choices") size _fs_small color "#92949a" substitute False
+                            frame:
+                                xfill True
+                                background "#2b2c30"
+                                padding (0, 0)
+                                ysize 1
+                                null
+                            for _wt_pos, (_wt_text, _wt_ann, _wt_index, _wt_effects) in enumerate(_wt_lines):
+                                hbox:
+                                    spacing 12
+                                    text (str(_wt_pos + 1) + ".") size _wt_ann_fs color "#a8a9ad" bold True xsize int(34 * _scale) text_align 1.0 substitute False
+                                    text _wt_text size _wt_fs color "#f5f5f4" xsize int(_wt_w * 0.42) substitute False
+                                    text (chr(91) + _wt_ann + chr(93)) size _wt_ann_fs color modlab.wt_color(_wt_effects) xsize int(_wt_w * 0.48) yalign 0.5 substitute False
 
     if _s["open"]:
         frame:
@@ -2297,274 +2865,571 @@ screen modlab_overlay():
             align (0.5, 0.5)
             xsize _pw
             ysize _ph
-            background "#101418f5"
-            padding (24, 18)
-            vbox:
-                spacing int(10 * _scale)
-                hbox:
-                    spacing 16
-                    text "ModLab Universal" size _fs_title color "#ffffff"
-                    text modlab.VERSION size _fs_small color "#8a94a6"
-                    textbutton "Close" text_size _fs action Function(modlab._ui, "close_panel")
-                hbox:
-                    spacing 8
-                    for _tab, _label in [("vars", "Variables"), ("watch", "Watch"), ("labels", "Labels"), ("history", "History"), ("persistent", "Persistent"), ("config", "Config")]:
-                        textbutton modlab.escape_text(_label):
-                            text_size _fs
-                            text_color ("#2ef2a0" if _s["tab"] == _tab else "#ffffff")
-                            action Function(modlab._ui, "set_tab", _tab)
-                hbox:
-                    spacing 10
-                    text "Search:" size _fs color "#ffffff"
-                    if _s["search_editing"]:
-                        input value VariableInputValue("_modlab_search") color "#ffd479" size _fs xminimum int(_pw * 0.38)
-                        textbutton "Done" text_size _fs_small action Function(modlab._ui, "blur_search")
-                    else:
-                        textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") text_size _fs action Function(modlab._ui, "focus_search")
-                    textbutton "clear" text_size _fs_small action Function(modlab._ui, "clear_search")
-                if _s["msg"]:
-                    text _s["msg"] size _fs_small color "#ffd479" substitute False
-
-                if _s["tab"] == "vars":
-                    $ _entries = modlab.safe_visible_entries(_s["search"], _s["group"])
-                    $ _watch_paths = modlab.safe_watch_paths()
-                    if _narrow:
-                        hbox:
-                            spacing 6
-                            for _g in modlab.GROUPS[:4]:
-                                textbutton modlab.escape_text(_g):
-                                    text_size _fs_small
-                                    text_color ("#2ef2a0" if _s["group"] == _g else "#ffffff")
-                                    action Function(modlab._ui, "set_group", _g)
-                        hbox:
-                            spacing 6
-                            for _g in modlab.GROUPS[4:]:
-                                textbutton modlab.escape_text(_g):
-                                    text_size _fs_small
-                                    text_color ("#2ef2a0" if _s["group"] == _g else "#ffffff")
-                                    action Function(modlab._ui, "set_group", _g)
-                    else:
-                        hbox:
-                            spacing 6
-                            for _g in modlab.GROUPS:
-                                textbutton modlab.escape_text(_g):
-                                    text_size _fs_small
-                                    text_color ("#2ef2a0" if _s["group"] == _g else "#ffffff")
-                                    action Function(modlab._ui, "set_group", _g)
-                    text (str(len(_entries)) + " variables (showing up to 100, refine the search) - mode " + str(_settings.get("mode")) + " - current label: " + str(modlab.get_current_label())) size _fs_small color "#9fd8c9" substitute False
-                    if _s["editing"]:
-                        hbox:
-                            spacing 10
-                            text ("Edit " + _s["editing_label"] + ":") size _fs color "#ffffff" substitute False
-                            if _s["edit_input"]:
-                                input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
-                                textbutton "Hide keyboard" text_size _fs_small action Function(modlab._ui, "toggle_edit_input")
-                            else:
-                                textbutton modlab.escape_text(_s["edit_text"] if _s["edit_text"] else "tap to edit") text_size _fs action Function(modlab._ui, "toggle_edit_input")
-                            textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
-                            textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
-                    side "c r":
-                        xsize (_pw - 48)
-                        ysize _list_h
-                        viewport id "modlab_vars":
-                            xsize (_pw - 92)
-                            mousewheel True
-                            draggable True
-                            vbox:
-                                spacing 6
-                                for _e in _entries[:100]:
-                                    hbox:
-                                        spacing 10
-                                        text modlab.escape_text(_e["path"]) size _fs color "#ffffff" xminimum int(_pw * 0.30)
-                                        text _e.get("display", "") size _fs color "#ffd479" xminimum int(_pw * 0.20) substitute False
-                                        if not _narrow:
-                                            text modlab.escape_text(_e["group"]) size _fs_small color "#8a94a6" xminimum int(_pw * 0.13)
-                                        if _e.get("expandable"):
-                                            textbutton ("collapse" if modlab.is_expanded(_e["path"]) else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _e["path"])
-                                        if _e["type"] in ("int", "float"):
-                                            if not _narrow:
-                                                textbutton "-10" text_size _fs_small action Function(modlab._ui, "add", _e["path"], -10)
-                                            textbutton "-1" text_size _fs_small action Function(modlab._ui, "add", _e["path"], -1)
-                                            textbutton "+1" text_size _fs_small action Function(modlab._ui, "add", _e["path"], 1)
-                                            if not _narrow:
-                                                textbutton "+10" text_size _fs_small action Function(modlab._ui, "add", _e["path"], 10)
-                                            textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_edit", _e["path"])
-                                        elif _e["type"] == "bool":
-                                            textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _e["path"])
-                                        elif _e["type"] == "str":
-                                            textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_edit", _e["path"])
-                                        elif not _e.get("expandable"):
-                                            text "read-only" size _fs_small color "#8a94a6"
-                                        textbutton ("unpin" if _e["path"] in _watch_paths else "pin") text_size _fs_small action Function(modlab._ui, "toggle_watch", _e["path"])
-                                    if _e.get("expandable"):
-                                        for _n in modlab.safe_nested_rows(_e["path"]):
-                                            hbox:
-                                                spacing 10
-                                                text modlab.escape_text("    " * _n["depth"] + _n["label"]) size _fs color "#cfe8dd" xminimum int(_pw * 0.30) substitute False
-                                                text _n["display"] size _fs color "#ffd479" xminimum int(_pw * 0.20) substitute False
-                                                if _n.get("note"):
-                                                    text _n["note"] size _fs_small color "#8a94a6" substitute False
-                                                if _n.get("expandable"):
-                                                    textbutton ("collapse" if _n.get("expanded") else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _n["npath"])
-                                                if _n.get("editable") and _n["type"] in ("int", "float"):
-                                                    textbutton "-1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], -1)
-                                                    textbutton "+1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 1)
-                                                    textbutton "+10" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 10)
-                                                    textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_edit", _n["npath"])
-                                                elif _n.get("editable") and _n["type"] == "bool":
-                                                    textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _n["npath"])
-                                                elif _n.get("editable") and _n["type"] == "str":
-                                                    textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_edit", _n["npath"])
-                        vbar value YScrollValue("modlab_vars")
-
-                elif _s["tab"] == "watch":
-                    text "Pinned variables show in the corner of the screen during the game." size _fs_small color "#9fd8c9"
-                    side "c r":
-                        xsize (_pw - 48)
-                        ysize _list_h
-                        viewport id "modlab_watch":
-                            xsize (_pw - 92)
-                            mousewheel True
-                            draggable True
-                            vbox:
-                                spacing 6
-                                for _w in modlab.watch_entries():
-                                    hbox:
-                                        spacing 12
-                                        text modlab.escape_text(_w["path"]) size _fs color "#ffffff" xminimum int(_pw * 0.34)
-                                        text _w["display"] size _fs color "#ffd479" xminimum int(_pw * 0.24) substitute False
-                                        textbutton "remove" text_size _fs_small action Function(modlab._ui, "toggle_watch", _w["path"])
-                                if not modlab.safe_watch_paths():
-                                    text "Nothing pinned yet. Use the pin button in the Variables tab." size _fs color "#8a94a6"
-                        vbar value YScrollValue("modlab_watch")
-
-                elif _s["tab"] == "labels":
-                    $ _labels = modlab.safe_visible_labels(_s["search"])
-                    text (str(len(_labels)) + " labels - current: " + str(modlab.get_current_label()) + " - jumping backs up first") size _fs_small color "#9fd8c9" substitute False
-                    side "c r":
-                        xsize (_pw - 48)
-                        ysize _list_h
-                        viewport id "modlab_labels":
-                            xsize (_pw - 92)
-                            mousewheel True
-                            draggable True
-                            vbox:
-                                spacing 6
-                                for _l in _labels:
-                                    hbox:
-                                        spacing 12
-                                        text modlab.escape_text(_l) size _fs color "#ffffff" xminimum int(_pw * 0.55)
-                                        textbutton "jump" text_size _fs_small action Function(modlab._ui, "ask_jump", _l)
-                        vbar value YScrollValue("modlab_labels")
-
-                elif _s["tab"] == "history":
-                    $ _lines = modlab.history_lines()
-                    text (str(len(_lines)) + " edits recorded (kept between sessions)") size _fs_small color "#9fd8c9" substitute False
-                    side "c r":
-                        xsize (_pw - 48)
-                        ysize _list_h
-                        viewport id "modlab_history":
-                            xsize (_pw - 92)
-                            mousewheel True
-                            draggable True
-                            vbox:
-                                spacing 6
-                                for _line in _lines:
-                                    text _line size _fs color "#ffffff" substitute False
-                                if not _lines:
-                                    text "No edits yet." size _fs color "#8a94a6"
-                        vbar value YScrollValue("modlab_history")
+            background modlab.canvas_bg("panel")
+            padding (_padl, int(34 * _scale), _padr, int(28 * _scale))
+            fixed:
+                xfill True
+                yfill True
+                vbox:
+                    spacing int(17 * _scale)
                     hbox:
                         spacing 14
-                        textbutton "Undo last" text_size _fs action Function(modlab._ui, "undo")
-                        textbutton "Clear history" text_size _fs action Function(modlab._ui, "clear_history")
-
-                elif _s["tab"] == "persistent":
-                    if _settings.get("mode") != "lab":
-                        text "Persistent editing is Lab mode only. Switch mode in Config." size _fs color "#ffd479"
+                        frame:
+                            yalign 0.5
+                            background "#2ef2a0"
+                            padding (0, 0)
+                            xsize 12
+                            ysize 12
+                            null
+                        text "ModLab" size _fs_title color "#f5f5f4" yalign 0.5
+                        text ("Universal  ·  v" + modlab.VERSION) size _fs_small color "#92949a" yalign 0.5 substitute False
+                        null width int(_cw * (0.02 if _narrow else 0.50))
+                        button:
+                            style "modlab_ghost"
+                            yminimum _btn_h
+                            action Function(modlab._ui, "close_panel")
+                            hbox:
+                                spacing 6
+                                if modlab._state.canvas_ok:
+                                    add modlab.icon("close", "#2ef2a0") xysize (_icon, _icon) yalign 0.5
+                                text "Close" size _fs_small color "#a8a9ad" bold True yalign 0.5
+                    frame:
+                        xfill True
+                        background "#2b2c30"
+                        padding (0, 0)
+                        ysize 1
+                        null
+                    $ _tabs = [("vars", "Variables"), ("watch", "Watch"), ("labels", "Labels"), ("history", "History"), ("persistent", "Persistent"), ("config", "Config")]
+                    if _narrow:
+                        hbox:
+                            spacing 8
+                            for _tab, _label in _tabs[:3]:
+                                vbox:
+                                    spacing 0
+                                    frame:
+                                        xsize int(int((_cw - 16) / 3) * 0.42)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#00000000")
+                                        padding (0, 0)
+                                        ysize max(4, int(6 * _scale))
+                                        null
+                                    textbutton modlab.escape_text(_label):
+                                        style "modlab_tab"
+                                        xsize int((_cw - 16) / 3)
+                                        text_xalign 0.5
+                                        text_size _fs_tab
+                                        text_bold (_s["tab"] == _tab)
+                                        text_color ("#f5f5f4" if _s["tab"] == _tab else "#92949a")
+                                        selected (_s["tab"] == _tab)
+                                        yminimum _btn_h
+                                        action Function(modlab._ui, "set_tab", _tab)
+                                    frame:
+                                        xsize int((_cw - 16) / 3)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#2b2c30")
+                                        padding (0, 0)
+                                        ysize max(3, int(5 * _scale))
+                                        null
+                        hbox:
+                            spacing 8
+                            for _tab, _label in _tabs[3:]:
+                                vbox:
+                                    spacing 0
+                                    frame:
+                                        xsize int(int((_cw - 16) / 3) * 0.42)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#00000000")
+                                        padding (0, 0)
+                                        ysize max(4, int(6 * _scale))
+                                        null
+                                    textbutton modlab.escape_text(_label):
+                                        style "modlab_tab"
+                                        xsize int((_cw - 16) / 3)
+                                        text_xalign 0.5
+                                        text_size _fs_tab
+                                        text_bold (_s["tab"] == _tab)
+                                        text_color ("#f5f5f4" if _s["tab"] == _tab else "#92949a")
+                                        selected (_s["tab"] == _tab)
+                                        yminimum _btn_h
+                                        action Function(modlab._ui, "set_tab", _tab)
+                                    frame:
+                                        xsize int((_cw - 16) / 3)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#2b2c30")
+                                        padding (0, 0)
+                                        ysize max(3, int(5 * _scale))
+                                        null
                     else:
-                        text "WARNING: persistent data affects ALL saves and never rolls back. Primitives only; internal fields are hidden." size _fs_small color "#ff9d7a" substitute False
+                        hbox:
+                            spacing 10
+                            for _tab, _label in _tabs:
+                                vbox:
+                                    spacing 0
+                                    frame:
+                                        xsize int(int((_cw - 50) / 6) * 0.42)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#00000000")
+                                        padding (0, 0)
+                                        ysize max(4, int(6 * _scale))
+                                        null
+                                    textbutton modlab.escape_text(_label):
+                                        style "modlab_tab"
+                                        xsize int((_cw - 50) / 6)
+                                        text_xalign 0.5
+                                        text_size _fs_tab
+                                        text_bold (_s["tab"] == _tab)
+                                        text_color ("#f5f5f4" if _s["tab"] == _tab else "#92949a")
+                                        selected (_s["tab"] == _tab)
+                                        yminimum _btn_h
+                                        action Function(modlab._ui, "set_tab", _tab)
+                                    frame:
+                                        xsize int((_cw - 50) / 6)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#2b2c30")
+                                        padding (0, 0)
+                                        ysize max(3, int(5 * _scale))
+                                        null
+                    frame:
+                        xfill True
+                        background modlab.canvas_bg("card")
+                        padding (18, 10)
+                        frame:
+                            xfill True
+                            background "#00000000"
+                            padding (0, 0)
+                            hbox:
+                                spacing 14
+                                if modlab._state.canvas_ok:
+                                    add modlab.icon("search", "#2ef2a0") xysize (_icon, _icon) yalign 0.5
+                                text "Search" size _fs_small color "#f5f5f4" bold True yalign 0.5
+                                if _s["search_editing"]:
+                                    input value VariableInputValue("_modlab_search") color "#f5f5f4" bold True size _fs xminimum int(_pw * 0.38)
+                                    textbutton "Done" style "modlab_ghost" text_size _fs_small text_color "#a8a9ad" yminimum _btn_h action Function(modlab._ui, "blur_search")
+                                else:
+                                    textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") style "modlab_ghost" text_size _fs text_color "#a8a9ad" yminimum _btn_h action Function(modlab._ui, "focus_search")
+                                textbutton "clear" style "modlab_ghost" text_size _fs_small text_color "#92949a" yminimum _btn_h action Function(modlab._ui, "clear_search")
+
+                    if _s["tab"] == "vars":
+                        $ _entries = modlab.safe_visible_entries(_s["search"], _s["group"])
+                        $ _watch_paths = modlab.safe_watch_paths()
+                        if _narrow:
+                            hbox:
+                                spacing 6
+                                for _g in modlab.GROUPS[:4]:
+                                    textbutton modlab.escape_text(_g):
+                                        style "modlab_chip"
+                                        xsize int((_cw - 18) / 4)
+                                        text_xalign 0.5
+                                        text_size _fs_small
+                                        text_color ("#f5f5f4" if _s["group"] == _g else "#a8a9ad")
+                                        text_bold (_s["group"] == _g)
+                                        selected (_s["group"] == _g)
+                                        yminimum _btn_h
+                                        action Function(modlab._ui, "set_group", _g)
+                            hbox:
+                                spacing 6
+                                for _g in modlab.GROUPS[4:]:
+                                    textbutton modlab.escape_text(_g):
+                                        style "modlab_chip"
+                                        xsize int((_cw - 18) / 4)
+                                        text_xalign 0.5
+                                        text_size _fs_small
+                                        text_color ("#f5f5f4" if _s["group"] == _g else "#a8a9ad")
+                                        text_bold (_s["group"] == _g)
+                                        selected (_s["group"] == _g)
+                                        yminimum _btn_h
+                                        action Function(modlab._ui, "set_group", _g)
+                        else:
+                            hbox:
+                                spacing 6
+                                for _g in modlab.GROUPS:
+                                    textbutton modlab.escape_text(_g):
+                                        style "modlab_chip"
+                                        xsize int((_cw - 42) / 8)
+                                        text_xalign 0.5
+                                        text_size _fs_small
+                                        text_color ("#f5f5f4" if _s["group"] == _g else "#a8a9ad")
+                                        text_bold (_s["group"] == _g)
+                                        selected (_s["group"] == _g)
+                                        yminimum _btn_h
+                                        action Function(modlab._ui, "set_group", _g)
+                        text (str(len(_entries)) + " variables (showing up to 100, refine the search) - mode " + str(_settings.get("mode")) + " - current label: " + str(modlab.get_current_label())) size _fs_small color "#92949a" substitute False
                         if _s["editing"]:
                             hbox:
                                 spacing 10
-                                text ("Edit " + _s["editing_label"] + ":") size _fs color "#ffffff" substitute False
+                                text ("Edit " + _s["editing_label"] + ":") size _fs color "#f5f5f4" substitute False
                                 if _s["edit_input"]:
-                                    input value VariableInputValue("_modlab_edit_text") color "#ffd479" size _fs xminimum int(_pw * 0.28)
+                                    input value VariableInputValue("_modlab_edit_text") color "#f5f5f4" size _fs xminimum int(_pw * 0.28)
                                     textbutton "Hide keyboard" text_size _fs_small action Function(modlab._ui, "toggle_edit_input")
                                 else:
                                     textbutton modlab.escape_text(_s["edit_text"] if _s["edit_text"] else "tap to edit") text_size _fs action Function(modlab._ui, "toggle_edit_input")
                                 textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
                                 textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
                         side "c r":
-                            xsize (_pw - 48)
+                            xsize _cw
                             ysize _list_h
-                            viewport id "modlab_persistent":
-                                xsize (_pw - 92)
+                            viewport id "modlab_vars":
+                                xsize (_cw - 44)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 12
+                                    for _ei, _e in enumerate(_entries[:100]):
+                                        $ _dsize = _fs_value if _e["type"] in ("int", "float", "bool", "str") else _fs_small
+                                        fixed:
+                                            fit_first True
+                                            xfill True
+                                            frame:
+                                                xfill True
+                                                background modlab.canvas_bg("card")
+                                                padding (0, 0)
+                                                frame:
+                                                    xfill True
+                                                    background "#00000000"
+                                                    padding (int(9 * _scale), 0, 0, 0)
+                                                    frame:
+                                                        xfill True
+                                                        background "#00000000"
+                                                        padding _row_pad
+                                                        vbox:
+                                                                spacing 4
+                                                                hbox:
+                                                                    spacing 14
+                                                                    text modlab.escape_text(_e["path"]) size _fs color "#f5f5f4" xsize int(_pw * (0.20 if _narrow else 0.27)) yalign 0.5
+                                                                    frame:
+                                                                        background modlab.canvas_bg("value", "#1c2620" if _e["type"] in ("int", "float", "bool", "str") else "#222327")
+                                                                        padding (12, 7)
+                                                                        xsize int(_pw * (0.135 if _narrow else 0.145))
+                                                                        text _e.get("display", "") size _dsize color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
+                                                                    if not _narrow:
+                                                                        frame:
+                                                                            background "#00000000"
+                                                                            padding (4, 6)
+                                                                            xsize int(_pw * 0.15)
+                                                                            text modlab.escape_text(_e["group"]) size _fs_small color "#92949a" xfill True text_align 0.0
+                                                                    null width (0 if _narrow else int(_pw * 0.04))
+                                                                    if _e.get("expandable"):
+                                                                        button:
+                                                                            style "modlab_button"
+                                                                            xpadding 8
+                                                                            action Function(modlab._ui, "toggle_expand", _e["path"])
+                                                                            hbox:
+                                                                                spacing 5
+                                                                                if modlab._state.canvas_ok:
+                                                                                    add modlab.icon("chevron_up" if modlab.is_expanded(_e["path"]) else "chevron_down") xysize (_icon, _icon) yalign 0.5
+                                                                                text ("collapse" if modlab.is_expanded(_e["path"]) else "expand") size _fs_small color "#f5f5f4" yalign 0.5
+                                                                    if _e["type"] in ("int", "float"):
+                                                                        if not _narrow:
+                                                                            textbutton "-10" text_size _fs_small action Function(modlab._ui, "add", _e["path"], -10)
+                                                                        textbutton "-1" text_size _fs_small action Function(modlab._ui, "add", _e["path"], -1)
+                                                                        text "|" size _fs_small color "#2b2c30" yalign 0.5
+                                                                        textbutton "+1" text_size _fs_small action Function(modlab._ui, "add", _e["path"], 1)
+                                                                        if not _narrow:
+                                                                            textbutton "+10" text_size _fs_small action Function(modlab._ui, "add", _e["path"], 10)
+                                                                        button:
+                                                                            style "modlab_button"
+                                                                            xpadding 8
+                                                                            action Function(modlab._ui, "begin_edit", _e["path"])
+                                                                            hbox:
+                                                                                spacing 5
+                                                                                if modlab._state.canvas_ok:
+                                                                                    add modlab.icon("edit", "#a8a9ad") xysize (_icon, _icon) yalign 0.5
+                                                                                text "edit" size _fs_small color "#a8a9ad" yalign 0.5
+                                                                    elif _e["type"] == "bool":
+                                                                        textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _e["path"])
+                                                                    elif _e["type"] == "str":
+                                                                        textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_edit", _e["path"])
+                                                                    elif not _e.get("expandable"):
+                                                                        text "read-only" size _fs_small color "#92949a"
+                                                                    button:
+                                                                        style "modlab_button"
+                                                                        xpadding 8
+                                                                        action Function(modlab._ui, "toggle_watch", _e["path"])
+                                                                        hbox:
+                                                                            spacing 5
+                                                                            if modlab._state.canvas_ok:
+                                                                                add modlab.icon("pin", "#a8a9ad" if _e["path"] in _watch_paths else "#a8a9ad") xysize (_icon, _icon) yalign 0.5
+                                                                            text ("unpin" if _e["path"] in _watch_paths else "pin") size _fs_small color "#a8a9ad" yalign 0.5
+                                                                if _e.get("expandable"):
+                                                                    for _n in modlab.safe_nested_rows(_e["path"]):
+                                                                        $ _nsize = _fs_value if _n["type"] in ("int", "float", "bool", "str") else _fs_small
+                                                                        hbox:
+                                                                            spacing 10
+                                                                            text modlab.escape_text("    " * _n["depth"] + _n["label"]) size _fs color "#e8e8e6" xsize int(_pw * (0.20 if _narrow else 0.27)) yalign 0.5 substitute False
+                                                                            frame:
+                                                                                background modlab.canvas_bg("value", "#1c2620" if _n["type"] in ("int", "float", "bool", "str") else "#222327")
+                                                                                padding (12, 7)
+                                                                                xsize int(_pw * (0.135 if _narrow else 0.145))
+                                                                                text _n["display"] size _nsize color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
+                                                                            if _n.get("note"):
+                                                                                text _n["note"] size _fs_small color "#92949a" substitute False
+                                                                            if _n.get("expandable"):
+                                                                                textbutton ("collapse" if _n.get("expanded") else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _n["npath"])
+                                                                            if _n.get("editable") and _n["type"] in ("int", "float"):
+                                                                                textbutton "-1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], -1)
+                                                                                text "|" size _fs_small color "#2b2c30" yalign 0.5
+                                                                                textbutton "+1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 1)
+                                                                                if not _narrow:
+                                                                                    textbutton "+10" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 10)
+                                                                                textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_edit", _n["npath"])
+                                                                            elif _n.get("editable") and _n["type"] == "bool":
+                                                                                textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _n["npath"])
+                                                                            elif _n.get("editable") and _n["type"] == "str":
+                                                                                textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_edit", _n["npath"])
+                            vbar value YScrollValue("modlab_vars")
+
+                    elif _s["tab"] == "watch":
+                        text "Pinned variables show in the corner of the screen during the game." size _fs_small color "#92949a"
+                        side "c r":
+                            xsize _cw
+                            ysize _list_h
+                            viewport id "modlab_watch":
+                                xsize (_cw - 44)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 12
+                                    for _wi, _w in enumerate(modlab.watch_entries()):
+                                        fixed:
+                                            fit_first True
+                                            xfill True
+                                            frame:
+                                                xfill True
+                                                background modlab.canvas_bg("card")
+                                                padding (0, 0)
+                                                frame:
+                                                    xfill True
+                                                    background "#00000000"
+                                                    padding (int(9 * _scale), 0, 0, 0)
+                                                    frame:
+                                                        xfill True
+                                                        background "#00000000"
+                                                        padding _row_pad
+                                                        hbox:
+                                                                spacing 12
+                                                                text modlab.escape_text(_w["path"]) size _fs color "#f5f5f4" xsize int(_pw * 0.34) yalign 0.5
+                                                                frame:
+                                                                    background "#1c2620"
+                                                                    padding (12, 7)
+                                                                    xsize int(_pw * 0.22)
+                                                                    text _w["display"] size _fs_value color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
+                                                                textbutton "remove" text_size _fs_small action Function(modlab._ui, "toggle_watch", _w["path"])
+                                    if not modlab.safe_watch_paths():
+                                        text "Nothing pinned yet. Use the pin button in the Variables tab." size _fs color "#92949a"
+                            vbar value YScrollValue("modlab_watch")
+
+                    elif _s["tab"] == "labels":
+                        $ _labels = modlab.safe_visible_labels(_s["search"])
+                        text (str(len(_labels)) + " labels - current: " + str(modlab.get_current_label()) + " - jumping backs up first") size _fs_small color "#92949a" substitute False
+                        side "c r":
+                            xsize _cw
+                            ysize _list_h
+                            viewport id "modlab_labels":
+                                xsize (_cw - 44)
                                 mousewheel True
                                 draggable True
                                 vbox:
                                     spacing 6
-                                    for _p in modlab.safe_persistent_entries(_s["search"]):
+                                    for _l in _labels:
                                         hbox:
-                                            spacing 10
-                                            text modlab.escape_text(_p["name"]) size _fs color "#ffffff" xminimum int(_pw * 0.30)
-                                            text _p["display"] size _fs color "#ffd479" xminimum int(_pw * 0.20) substitute False
-                                            if _p["editable"] and _p["type"] in ("int", "float"):
-                                                textbutton "-1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], -1)
-                                                textbutton "+1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 1)
-                                                textbutton "+10" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 10)
-                                                textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_persistent_edit", _p["name"])
-                                            elif _p["editable"] and _p["type"] == "bool":
-                                                textbutton "toggle" text_size _fs_small action Function(modlab._ui, "ask_persistent_toggle", _p["name"])
-                                            elif _p["editable"] and _p["type"] == "str":
-                                                textbutton "edit" text_size _fs_small action Function(modlab._ui, "begin_persistent_edit", _p["name"])
-                                            else:
-                                                text "read-only" size _fs_small color "#8a94a6"
-                                    if not modlab.safe_persistent_entries(_s["search"]):
-                                        text "No persistent variables found." size _fs color "#8a94a6"
-                            vbar value YScrollValue("modlab_persistent")
+                                            spacing 12
+                                            frame:
+                                                background "#00000000"
+                                                padding (0, 6)
+                                                xsize int(_cw * 0.62)
+                                                text modlab.escape_text(_l) size _fs color "#f5f5f4"
+                                            textbutton "jump" text_size _fs_small action Function(modlab._ui, "ask_jump", _l)
+                            vbar value YScrollValue("modlab_labels")
 
-                elif _s["tab"] == "config":
-                    vbox:
-                        spacing int(12 * _scale)
-                        textbutton modlab.escape_text(modlab.yes_no_label("Show MODLAB button: ", _settings.get("show_button"))) text_size _fs action Function(modlab._ui, "toggle_setting", "show_button")
-                        textbutton modlab.escape_text(modlab.yes_no_label("Watch in screen corner: ", _settings.get("show_watch"))) text_size _fs action Function(modlab._ui, "toggle_setting", "show_watch")
-                        textbutton modlab.escape_text(modlab.yes_no_label("Auto-backup before first edit: ", _settings.get("auto_backup"))) text_size _fs action Function(modlab._ui, "toggle_setting", "auto_backup")
-                        textbutton modlab.escape_text(modlab.yes_no_label("Walkthrough annotations: ", _settings.get("walkthrough"))) text_size _fs action Function(modlab._ui, "toggle_setting", "walkthrough")
-                        textbutton modlab.escape_text(modlab.mode_label()) text_size _fs action Function(modlab._ui, "set_setting", "mode", "player" if _settings.get("mode") == "lab" else "lab")
-                        textbutton "Back up save now" text_size _fs action Function(modlab._ui, "make_backup")
-                        textbutton "Export diagnostic (JSON)" text_size _fs action Function(modlab._ui, "export_diagnostic")
-                        text "No network, no embedded fonts. Settings and history live in the game save folder (modlab.json)." size _fs_small color "#8a94a6"
+                    elif _s["tab"] == "history":
+                        $ _lines = modlab.history_lines()
+                        text (str(len(_lines)) + " edits recorded (kept between sessions)") size _fs_small color "#92949a" substitute False
+                        side "c r":
+                            xsize _cw
+                            ysize _list_h
+                            viewport id "modlab_history":
+                                xsize (_cw - 44)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 6
+                                    for _line in _lines:
+                                        text _line size _fs color "#f5f5f4" substitute False
+                                    if not _lines:
+                                        text "No edits yet." size _fs color "#92949a"
+                            vbar value YScrollValue("modlab_history")
+                        hbox:
+                            spacing 14
+                            textbutton "Undo last" text_size _fs action Function(modlab._ui, "undo")
+                            textbutton "Clear history" text_size _fs action Function(modlab._ui, "clear_history")
+
+                    elif _s["tab"] == "persistent":
+                        if _settings.get("mode") != "lab":
+                            text "Persistent editing is Lab mode only. Switch mode in Config." size _fs color "#f5f5f4"
+                        else:
+                            text "WARNING: persistent data affects ALL saves and never rolls back. Primitives only; internal fields are hidden." size _fs_small color "#a8a9ad" substitute False
+                            if _s["editing"]:
+                                hbox:
+                                    spacing 10
+                                    text ("Edit " + _s["editing_label"] + ":") size _fs color "#f5f5f4" substitute False
+                                    if _s["edit_input"]:
+                                        input value VariableInputValue("_modlab_edit_text") color "#f5f5f4" size _fs xminimum int(_pw * 0.28)
+                                        textbutton "Hide keyboard" text_size _fs_small action Function(modlab._ui, "toggle_edit_input")
+                                    else:
+                                        textbutton modlab.escape_text(_s["edit_text"] if _s["edit_text"] else "tap to edit") text_size _fs action Function(modlab._ui, "toggle_edit_input")
+                                    textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
+                                    textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
+                            side "c r":
+                                xsize _cw
+                                ysize _list_h
+                                viewport id "modlab_persistent":
+                                    xsize (_cw - 44)
+                                    mousewheel True
+                                    draggable True
+                                    vbox:
+                                        spacing 12
+                                        for _pi, _p in enumerate(modlab.safe_persistent_entries(_s["search"])):
+                                            $ _psize = _fs_value if _p["type"] in ("int", "float", "bool", "str") else _fs_small
+                                            fixed:
+                                                fit_first True
+                                                xfill True
+                                                frame:
+                                                    xfill True
+                                                    background "#0a0b0c"
+                                                    padding (1, 1)
+                                                    frame:
+                                                        xfill True
+                                                        background "#2ef2a0"
+                                                        padding (int(9 * _scale), 0, 0, 0)
+                                                        frame:
+                                                            xfill True
+                                                            background "#00000000"
+                                                            padding _row_pad
+                                                            hbox:
+                                                                    spacing 10
+                                                                    text modlab.escape_text(_p["name"]) size _fs color "#f5f5f4" xsize int(_pw * (0.20 if _narrow else 0.27)) yalign 0.5
+                                                                    frame:
+                                                                        background modlab.canvas_bg("value", "#1c2620" if _p["type"] in ("int", "float", "bool", "str") else "#222327")
+                                                                        padding (12, 7)
+                                                                        xsize int(_pw * (0.135 if _narrow else 0.145))
+                                                                        text _p["display"] size _psize color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
+                                                                    if _p["editable"] and _p["type"] in ("int", "float"):
+                                                                        textbutton "-1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], -1)
+                                                                        text "|" size _fs_small color "#2b2c30" yalign 0.5
+                                                                        textbutton "+1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 1)
+                                                                        textbutton "+10" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 10)
+                                                                        textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                                                    elif _p["editable"] and _p["type"] == "bool":
+                                                                        textbutton "toggle" text_size _fs_small action Function(modlab._ui, "ask_persistent_toggle", _p["name"])
+                                                                    elif _p["editable"] and _p["type"] == "str":
+                                                                        textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                                                    else:
+                                                                        text "read-only" size _fs_small color "#92949a"
+                                        if not modlab.safe_persistent_entries(_s["search"]):
+                                            text "No persistent variables found." size _fs color "#92949a"
+                                vbar value YScrollValue("modlab_persistent")
+
+                    elif _s["tab"] == "config":
+                        side "c r":
+                            viewport id "modlab_config":
+                                mousewheel True
+                                draggable True
+                                ysize _list_h + int(64 * _scale)
+                                xsize _cw - int(44 * _scale)
+                                vbox:
+                                    spacing int(8 * _scale)
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Show MODLAB button: ", _settings.get("show_button"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "show_button")
+                                    text "Button hidden? Tap the top-left corner (where the button was) or press Alt+M to reopen ModLab." size _fs_small color "#92949a"
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Watch in screen corner: ", _settings.get("show_watch"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "show_watch")
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Auto-backup before first edit: ", _settings.get("auto_backup"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "auto_backup")
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Walkthrough annotations: ", _settings.get("walkthrough"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "walkthrough")
+                                    textbutton modlab.escape_text(modlab.wt_mode_label()) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "set_setting", "walkthrough_mode", "corner" if _settings.get("walkthrough_mode") == "inline" else "inline")
+                                    textbutton modlab.escape_text(modlab.mode_label()) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "set_setting", "mode", "player" if _settings.get("mode") == "lab" else "lab")
+                                    textbutton "Back up save now" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "make_backup")
+                                    textbutton "Export diagnostic (JSON)" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "export_diagnostic")
+                                    text "No network, no embedded fonts. Settings and history live in the game save folder (modlab.json)." size _fs_small color "#92949a"
+                            vbar value YScrollValue("modlab_config")
+                    frame:
+                        xfill True
+                        background "#2b2c30"
+                        padding (0, 0)
+                        ysize 1
+                        null
+                    text ((_s["msg"] + "   ") if _s["msg"] else "") + "mode " + str(_settings.get("mode")) + " - label: " + str(modlab.get_current_label()) size _fs_small color ("#f5f5f4" if _s["msg"] else "#92949a") substitute False
 
     if _s["confirm"]:
         frame:
             modal True
             align (0.5, 0.5)
             xsize min(640, int(_sw * 0.9))
-            background "#1d2733f8"
-            padding (26, 22)
-            vbox:
-                spacing 16
-                if _s["confirm"].get("action") == "persistent":
-                    text ("Set persistent." + _s["confirm"]["name"] + " from " + str(_s["confirm"]["old"]) + " to " + str(_s["confirm"]["new"]) + "?") size _fs color "#ffffff" substitute False
-                    text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup is made first.") size _fs_small color "#ff9d7a" substitute False
-                    hbox:
-                        spacing 16
-                        textbutton ("Yes, continue" if _s["confirm"]["step"] == 1 else "Yes, apply") text_size _fs action Function(modlab._ui, "confirm_yes")
-                        textbutton "No" text_size _fs action Function(modlab._ui, "confirm_no")
-                else:
-                    text ("Jump to label " + _s["confirm"]["label"] + "?") size _fs color "#ffffff" substitute False
-                    text "A save backup is made first. The story continues from that label." size _fs_small color "#9fd8c9"
-                    hbox:
-                        spacing 16
-                        textbutton "Yes, jump" text_size _fs action Function(modlab._ui, "confirm_yes")
-                        textbutton "No" text_size _fs action Function(modlab._ui, "confirm_no")
+            background "#2ef2a0"
+            padding (0, int(10 * _scale), 0, 0)
+            frame:
+                xfill True
+                background modlab.canvas_bg("legend")
+                padding (26, 22)
+                vbox:
+                    spacing 16
+                    if _s["confirm"].get("action") == "persistent":
+                        text ("Set persistent." + _s["confirm"]["name"] + " from " + str(_s["confirm"]["old"]) + " to " + str(_s["confirm"]["new"]) + "?") size _fs color "#f5f5f4" substitute False
+                        text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup is made first.") size _fs_small color "#a8a9ad" substitute False
+                        hbox:
+                            spacing 16
+                            textbutton ("Yes, continue" if _s["confirm"]["step"] == 1 else "Yes, apply") xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_yes")
+                            textbutton "No" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_no")
+                    else:
+                        text ("Jump to label " + _s["confirm"]["label"] + "?") size _fs color "#f5f5f4" substitute False
+                        text "A save backup is made first. The story continues from that label." size _fs_small color "#a8a9ad"
+                        hbox:
+                            spacing 16
+                            textbutton "Yes, jump" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_yes")
+                            textbutton "No" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_no")
 
 style modlab_button_text:
-    color "#ffffff"
-    hover_color "#2ef2a0"
+    color "#f5f5f4"
+    hover_color "#f5f5f4"
+    selected_color "#f5f5f4"
+    insensitive_color "#5c5d61"
 
 style modlab_button:
-    background "#1d2733"
-    hover_background "#2a3a4d"
-    padding (12, 7)
+    background "#222327"
+    hover_background "#1c2620"
+    selected_background "#1c2620"
+    insensitive_background "#17181b"
+    padding (16, 13)
+
+style modlab_tab_text:
+    color "#92949a"
+    hover_color "#f5f5f4"
+    selected_color "#f5f5f4"
+
+style modlab_tab:
+    background "#1a1b1e"
+    hover_background "#222327"
+    selected_background "#222327"
+    padding (14, 11)
+
+style modlab_chip_text:
+    color "#a8a9ad"
+    hover_color "#f5f5f4"
+    selected_color "#2ef2a0"
+
+style modlab_chip:
+    background "#1a1b1e"
+    hover_background "#2b2c30"
+    selected_background "#1c2620"
+    padding (6, 12)
+
+style modlab_ghost_text:
+    color "#a8a9ad"
+    hover_color "#f5f5f4"
+    selected_color "#f5f5f4"
+
+style modlab_ghost:
+    background "#00000000"
+    hover_background "#1c2620"
+    selected_background "#1c2620"
+    padding (14, 11)
+
+# Invisible recovery hotspot (button hidden): no idle background, only a
+# faint tint on desktop hover so it can be found with a mouse.
+style modlab_hotspot:
+    background "#00000000"
+    hover_background "#2ef2a022"
+    selected_background "#00000000"
+    insensitive_background "#00000000"
+    padding (0, 0)

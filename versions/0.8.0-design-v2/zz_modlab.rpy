@@ -1,0 +1,3379 @@
+# ModLab Universal - universal Ren'Py cheat (Laboratorio de Mods)
+# Stage 8: complete corner walkthrough + refined neutral panel (A3).
+# Clean-room original code, no network, no embedded fonts.
+# Ren'Py 7 (Python 2) and 8 (Python 3) compatible: no f-strings.
+# Drop this file into a game's game/ folder. Button MODLAB or Alt+M.
+# Button hidden in Config? Tap the top-left corner to reopen.
+
+default _modlab_open = False
+default _modlab_tab = "vars"
+default _modlab_search = ""
+default _modlab_group = "All"
+default _modlab_editing = None
+default _modlab_edit_text = ""
+default _modlab_confirm = None
+default _modlab_msg = ""
+default _modlab_search_editing = False
+default _modlab_edit_input = True
+
+init 999 python in modlab:
+    import ast as _ast
+    import glob as _glob
+    import hashlib as _hashlib
+    import json as _json
+    import math as _math
+    import os as _os
+    import re as _re
+    import shutil as _shutil
+    import sys as _sys
+    import time as _time
+    import types as _types
+    import renpy
+    import renpy.exports as _exports
+    store = renpy.store
+    config = renpy.config
+
+    try:
+        _STRING_TYPES = basestring  # Python 2 / Ren'Py 7
+    except NameError:
+        _STRING_TYPES = str  # Python 3 / Ren'Py 8
+    try:
+        _INT_TYPES = (int, long)  # Python 2
+    except NameError:
+        _INT_TYPES = (int,)  # Python 3
+    try:
+        import builtins as _builtins
+    except ImportError:
+        import __builtin__ as _builtins
+    _LIST = _builtins.list
+    _DICT = _builtins.dict
+    _SET = _builtins.set
+    _TUPLE = _builtins.tuple
+
+    VERSION = "0.8.0"
+
+    # State lives outside the store: never saved, never rolled back.
+    _state = _sys.modules.get("_modlab_state")
+    if _state is None:
+        _state = _types.ModuleType("_modlab_state")
+        _sys.modules["_modlab_state"] = _state
+    if not hasattr(_state, "history"):
+        _state.history = []
+    if not hasattr(_state, "watch"):
+        _state.watch = []
+    if not hasattr(_state, "settings"):
+        _state.settings = {
+            "show_button": True,
+            "show_watch": True,
+            "auto_backup": True,
+            "walkthrough": True,
+            "walkthrough_mode": "corner",  # "corner" or "inline"
+            "mode": "lab",  # "lab" (everything) or "player" (known stats)
+        }
+    if not hasattr(_state, "backup_done"):
+        _state.backup_done = False
+    if not hasattr(_state, "current_label"):
+        _state.current_label = None
+    if not hasattr(_state, "loaded"):
+        _state.loaded = False
+    if not hasattr(_state, "cache_meta"):
+        _state.cache_meta = None
+    if not hasattr(_state, "cache_fp"):
+        _state.cache_fp = None
+    if not hasattr(_state, "cache_labels"):
+        _state.cache_labels = None
+    if not hasattr(_state, "profile_counts"):
+        _state.profile_counts = None
+    if not hasattr(_state, "context_seq"):
+        _state.context_seq = 0
+    if not hasattr(_state, "expanded"):
+        _state.expanded = set()
+    if not hasattr(_state, "edit_snapshot"):
+        _state.edit_snapshot = None
+    if not hasattr(_state, "walk_cache"):
+        _state.walk_cache = {}
+    if not hasattr(_state, "wt_sig"):
+        _state.wt_sig = None
+    if not hasattr(_state, "context_id"):
+        _state.context_id = "ctx-0-%d" % id(_state)
+
+    def get_history():
+        return _state.history
+
+    def get_watch():
+        return _state.watch
+
+    def get_settings():
+        return _state.settings
+
+    def get_current_label():
+        return _state.current_label
+
+    _SKIP_NAMES = set([
+        "renpy", "config", "persistent", "store", "gui", "preferences",
+        "main_menu", "modlab",
+        # Ren'Py internals that live in the store, not game variables.
+        "PY2", "basestring", "unicode", "define", "library", "style",
+        "nvl_list", "nvl_variant", "default_transition", "mouse_visible",
+        "save_name", "suppress_overlay", "absolute_import", "division",
+        "print_function", "unicode_literals", "with_statement",
+    ])
+
+    GROUPS = ["All", "Money", "Relationship", "Time", "Progress",
+              "Flags", "Text", "Other"]
+
+    _GROUP_KEYWORDS = [
+        ("Money", ["money", "cash", "coin", "coins", "gold", "dollar",
+                   "dollars", "price", "cost", "salary", "wage", "bank",
+                   "wallet", "argent", "currency", "funds", "balance"]),
+        ("Relationship", ["love", "affection", "trust", "attraction",
+                          "lust", "romance", "relationship", "heart",
+                          "friendship", "hostility", "submission",
+                          "affinity", "favor", "bond", "desire", "anger"]),
+        ("Time", ["day", "days", "time", "hour", "hours", "week", "month",
+                  "year", "date", "clock", "minute", "season"]),
+        ("Progress", ["progress", "level", "lvl", "xp", "exp", "score",
+                      "points", "stage", "chapter", "quest", "mission",
+                      "act", "turn", "route", "path", "rank"]),
+    ]
+    _GROUP_KEYWORD_SETS = [(g, set(kw)) for g, kw in _GROUP_KEYWORDS]
+
+    _ACCENTS = {
+        u"á": "a", u"à": "a", u"â": "a", u"ã": "a", u"é": "e", u"ê": "e",
+        u"í": "i", u"ó": "o", u"ô": "o", u"õ": "o", u"ú": "u", u"ç": "c",
+        u"ä": "a", u"ö": "o", u"ü": "u", u"ñ": "n", u"è": "e", u"ê": "e",
+    }
+
+    def _norm(text):
+        try:
+            text = text.lower()
+        except Exception:
+            return ""
+        try:
+            text.encode("ascii")
+            return text  # fast path: plain ASCII variable names
+        except Exception:
+            pass
+        for accented, plain in _ACCENTS.items():
+            text = text.replace(accented, plain)
+        return text
+
+    def escape_text(text):
+        # Screen text is built by concatenation; [ and { become literals.
+        if not isinstance(text, _STRING_TYPES):
+            try:
+                text = str(text)
+            except Exception:
+                text = "?"
+        return text.replace("[", "[[").replace("{", "{{")
+
+    # ---------- persistent state (history/settings/watch) ----------
+
+    def _plain(value):
+        # Convert to plain builtin types before json.dump: in .rpy code,
+        # list/dict literals are revertable types json may not accept.
+        if value is None or isinstance(value, (bool, float) + _INT_TYPES):
+            return value
+        if isinstance(value, _STRING_TYPES):
+            return value
+        if isinstance(value, (_LIST, _TUPLE)):
+            return [_plain(v) for v in value]
+        if isinstance(value, _DICT):
+            return dict((str(k), _plain(v)) for k, v in value.items())
+        return str(value)
+
+    def _state_path():
+        try:
+            base = config.savedir
+        except Exception:
+            base = None
+        if not base:
+            base = config.basedir
+        return _os.path.join(base, "modlab.json")
+
+    def save_state():
+        data = {
+            "version": VERSION,
+            "history": _state.history[-200:],
+            "watch": _state.watch,
+            "settings": _state.settings,
+        }
+        try:
+            path = _state_path()
+            folder = _os.path.dirname(path)
+            if folder and not _os.path.isdir(folder):
+                _os.makedirs(folder)
+            tmp = path + ".tmp"
+            with open(tmp, "w") as f:
+                _json.dump(_plain(data), f, ensure_ascii=True, indent=1)
+            try:
+                _os.replace(tmp, path)  # Python 3
+            except AttributeError:
+                if _os.path.exists(path):
+                    _os.remove(path)
+                _os.rename(tmp, path)  # Python 2
+            return True
+        except Exception:
+            return False
+
+    def load_state():
+        _state.loaded = True
+        try:
+            with open(_state_path(), "r") as f:
+                data = _json.load(f)
+        except Exception:
+            return False
+        try:
+            if isinstance(data.get("history"), _LIST):
+                # Validate every entry: a malformed history must never
+                # reach the screen (render crash has no safety net).
+                clean = [h for h in data["history"]
+                         if isinstance(h, _DICT) and "path" in h
+                         and "old" in h and "new" in h
+                         and isinstance(h.get("path"), _STRING_TYPES)]
+                del _state.history[:]
+                _state.history.extend(clean[-200:])
+            if isinstance(data.get("watch"), _LIST):
+                del _state.watch[:]
+                _state.watch.extend([w for w in data["watch"]
+                                     if isinstance(w, _STRING_TYPES)])
+            if isinstance(data.get("settings"), _DICT):
+                saved = data["settings"]
+                for key in ("show_button", "show_watch", "auto_backup", "walkthrough"):
+                    if isinstance(saved.get(key), bool):
+                        _state.settings[key] = saved[key]
+                wt_mode = saved.get("walkthrough_mode")
+                if wt_mode in ("corner", "inline"):
+                    _state.settings["walkthrough_mode"] = wt_mode
+                mode = saved.get("mode")
+                if mode == "jogador":  # pre-0.3 Portuguese value
+                    mode = "player"
+                if mode in ("lab", "player"):
+                    _state.settings["mode"] = mode
+        except Exception:
+            return False
+        return True
+
+    def _ensure_state():
+        if not _state.loaded:
+            load_state()
+
+    def safe_settings():
+        try:
+            _ensure_state()
+            s = _state.settings
+            return {
+                "show_button": bool(s.get("show_button", True)),
+                "show_watch": bool(s.get("show_watch", True)),
+                "auto_backup": bool(s.get("auto_backup", True)),
+                "walkthrough": bool(s.get("walkthrough", True)),
+                "walkthrough_mode": s.get("walkthrough_mode")
+                    if s.get("walkthrough_mode") in ("corner", "inline")
+                    else "corner",
+                "mode": s.get("mode") if s.get("mode") in ("lab", "player")
+                        else "lab",
+            }
+        except Exception:
+            return {"show_button": True, "show_watch": True,
+                    "auto_backup": True, "walkthrough": True,
+                    "walkthrough_mode": "corner", "mode": "lab"}
+
+    # ---------- discovery and classification ----------
+
+    def _type_name(value):
+        if isinstance(value, bool):
+            return "bool"
+        if isinstance(value, _INT_TYPES):
+            return "int"
+        if isinstance(value, float):
+            return "float"
+        if isinstance(value, _STRING_TYPES):
+            return "str"
+        if isinstance(value, (_LIST, _TUPLE)):
+            return "list"
+        if isinstance(value, _DICT):
+            return "dict"
+        if isinstance(value, (_SET, frozenset)):
+            return "set"
+        return "object"
+
+    def _display_safe(value):
+        # Never repr() a whole container/string just to show 60 chars.
+        kind = _type_name(value)
+        try:
+            if kind == "list":
+                text = "list[%d] %r" % (len(value), list(value[:3]))
+            elif kind == "dict":
+                keys = []
+                for k in value:
+                    keys.append(k)
+                    if len(keys) >= 5:
+                        break
+                text = "dict[%d] %r" % (len(value), keys)
+            elif kind == "set":
+                text = "set[%d]" % len(value)
+            elif kind == "str" and len(value) > 80:
+                text = repr(value[:77] + "...")
+            elif kind == "object":
+                text = "<" + type(value).__name__ + ">"
+            else:
+                text = repr(value)
+        except Exception:
+            text = "<read error>"
+        if len(text) > 60:
+            text = text[:57] + "..."
+        # Display values are data, never Ren'Py text markup.
+        return text.replace("[", "[[").replace("{", "{{")
+
+    _display = _display_safe
+
+    def _is_simple(value):
+        return _type_name(value) in ("bool", "int", "float", "str")
+
+    def classify(path, kind):
+        # Type wins for bool/str: route_unlocked is a flag, not progress.
+        if kind == "bool":
+            return "Flags"
+        if kind == "str":
+            return "Text"
+        tokens = set(_norm(path).replace(".", "_").split("_"))
+        for group, keywords in _GROUP_KEYWORD_SETS:
+            if tokens & keywords:
+                return group
+        return "Other"
+
+    # ---------- automatic per-game profile ----------
+    # Count += / -= per variable inside choice menus (AST scan, once,
+    # cached). An int in Other whose name looks like a character name
+    # (Capitalized single word, or a declared Character name) with many
+    # choice assignments is a relationship stat in most games.
+    # Any failure at all means: no profile, game untouched.
+
+    _PROFILE_MIN = 5
+    _CHARACTER_RE = _re.compile(r"^[A-Z][a-z]+$")
+
+    def _count_assignments(source, counts):
+        try:
+            tree = _ast.parse(source)
+        except Exception:
+            return
+        for node in _ast.walk(tree):
+            if not isinstance(node, _ast.AugAssign):
+                continue
+            if not isinstance(node.op, (_ast.Add, _ast.Sub)):
+                continue
+            target = node.target
+            path = None
+            if isinstance(target, _ast.Name):
+                path = target.id
+            elif (isinstance(target, _ast.Attribute)
+                    and isinstance(target.value, _ast.Name)):
+                path = target.value.id + "." + target.attr
+            if path:
+                counts[path] = counts.get(path, 0) + 1
+
+    def _walk_block(block, counts, depth):
+        if not block or depth > 10:
+            return
+        for stmt in block:
+            try:
+                name = type(stmt).__name__
+                if name == "Python":
+                    code = getattr(stmt, "code", None)
+                    source = getattr(code, "source", None) if code else None
+                    if source:
+                        _count_assignments(source, counts)
+                elif name == "If":
+                    for entry in getattr(stmt, "entries", []) or []:
+                        _walk_block(entry[1], counts, depth + 1)
+                elif name == "While":
+                    _walk_block(getattr(stmt, "block", None),
+                                counts, depth + 1)
+                elif name == "Menu":
+                    for item in getattr(stmt, "items", []) or []:
+                        if len(item) > 2:
+                            _walk_block(item[2], counts, depth + 1)
+                else:
+                    sub = getattr(stmt, "block", None)
+                    if isinstance(sub, (_LIST, _TUPLE)):
+                        _walk_block(sub, counts, depth + 1)
+            except Exception:
+                continue
+
+    def profile_counts():
+        if _state.profile_counts is not None:
+            return _state.profile_counts
+        counts = {}
+        try:
+            stmts = renpy.game.script.all_stmts
+            seen = 0
+            for stmt in stmts:
+                seen += 1
+                if seen > 300000:
+                    break
+                if type(stmt).__name__ == "Menu":
+                    for item in getattr(stmt, "items", []) or []:
+                        if len(item) > 2:
+                            _walk_block(item[2], counts, 0)
+        except Exception:
+            counts = {}
+        _state.profile_counts = counts
+        return counts
+
+    def _character_names(store_dict):
+        names = set()
+        try:
+            for value in store_dict.values():
+                try:
+                    module = getattr(type(value), "__module__", "") or ""
+                    if not module.startswith("renpy.character"):
+                        continue
+                    name = getattr(value, "name", None)
+                    if isinstance(name, _STRING_TYPES) and name:
+                        names.add(_norm(name).strip())
+                        for token in _norm(name).replace("-", " ").split():
+                            names.add(token)
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return names
+
+    def _is_character_stat(path, kind, group, counts, char_names):
+        if kind != "int" or group != "Other" or "." in path:
+            return False
+        if counts.get(path, 0) < _PROFILE_MIN:
+            return False
+        if _CHARACTER_RE.match(path):
+            return True
+        return _norm(path) in char_names
+
+    def _entry(path, value, counts=None, char_names=None):
+        kind = _type_name(value)
+        group = classify(path, kind)
+        tags = []
+        if counts is not None and _is_character_stat(
+                path, kind, group, counts, char_names or set()):
+            group = "Relationship"
+            tags = ["love", "relationship", "character"]
+        return {
+            "path": path,
+            "type": kind,
+            "group": group,
+            "tags": tags,
+            "display": _display_safe(value),
+            "editable": kind in ("bool", "int", "float", "str"),
+            "expandable": kind in ("dict", "list", "object"),
+        }
+
+    def discover():
+        """Store variables + simple object attributes (one level)."""
+        entries = []
+        try:
+            store_dict = dict(vars(store))
+        except Exception:
+            return entries
+        counts = profile_counts()
+        char_names = _character_names(store_dict)
+        for name in sorted(store_dict.keys()):
+            try:
+                if not isinstance(name, _STRING_TYPES):
+                    continue
+                if name.startswith("_") or name in _SKIP_NAMES:
+                    continue
+                value = store_dict[name]
+                if isinstance(value, _types.ModuleType):
+                    continue
+                # Internal namespaces (achievement, audio, build...) and ours.
+                if type(value).__name__ == "StoreModule":
+                    continue
+                if getattr(type(value), "__module__", "").startswith("renpy."):
+                    # Game list/dict are RevertableList/Dict: keep them.
+                    if not isinstance(value, (_LIST, _TUPLE, _DICT, _SET,
+                                               frozenset)):
+                        continue
+                if callable(value):
+                    continue
+                if _is_simple(value) or _type_name(value) in ("list", "dict",
+                                                              "set"):
+                    entries.append(_entry(name, value, counts, char_names))
+                elif hasattr(value, "__dict__"):
+                    entries.append(_entry(name, value, counts, char_names))
+                    attrs = vars(value)
+                    added = False
+                    for attr in sorted(attrs.keys()):
+                        if not isinstance(attr, _STRING_TYPES):
+                            continue
+                        if attr.startswith("_"):
+                            continue
+                        attr_value = attrs[attr]
+                        if callable(attr_value):
+                            continue
+                        if _is_simple(attr_value):
+                            entries.append(_entry(name + "." + attr,
+                                                  attr_value,
+                                                  counts, char_names))
+                            added = True
+                    pass  # root object entry already added (expandable)
+                else:
+                    entries.append(_entry(name, value, counts, char_names))
+            except Exception:
+                # One strange game object must not take the panel down.
+                continue
+        entries.sort(key=lambda e: e["path"].lower())
+        return entries
+
+    # ---------- metadata cache (values are always read fresh) ----------
+
+    _SIMPLE_EXACT = (bool, float) + _INT_TYPES
+
+    def _invalidate_cache():
+        _state.cache_meta = None
+        _state.cache_fp = None
+
+    def _fingerprint():
+        try:
+            d = vars(store)
+            return (frozenset(d.keys()),
+                    tuple((k, id(v)) for k, v in d.items()
+                          if type(v) not in _SIMPLE_EXACT
+                          and not isinstance(v, _STRING_TYPES)))
+        except Exception:
+            return None
+
+    def _discover_meta():
+        fp = _fingerprint()
+        if (_state.cache_meta is not None and fp is not None
+                and fp == _state.cache_fp):
+            return _state.cache_meta
+        meta = []
+        for entry in discover():
+            meta.append({
+                "path": entry["path"],
+                "type": entry["type"],
+                "group": entry["group"],
+                "tags": entry.get("tags", []),
+                "editable": entry["editable"],
+                "expandable": entry.get("expandable", False),
+                "haystack": _norm(entry["path"] + " " + entry["group"]
+                                  + " " + " ".join(entry.get("tags", []))),
+            })
+        _state.cache_meta = meta
+        _state.cache_fp = fp
+        return meta
+
+    def _matches(entry, query):
+        words = _norm(query).strip().split()
+        if not words:
+            return True
+        haystack = entry.get("haystack")
+        if haystack is None:
+            haystack = _norm(entry["path"] + " " + entry["group"] + " "
+                             + " ".join(entry.get("tags", [])))
+        for word in words:
+            if word not in haystack:
+                return False
+        return True
+
+    def visible_entries(search="", group="All"):
+        _ensure_state()
+        words = _norm(search).strip().split()
+        player = safe_settings().get("mode") == "player"
+        result = []
+        for entry in _discover_meta():
+            if group != "All" and entry["group"] != group:
+                continue
+            if player:
+                if not entry["editable"]:
+                    continue
+                if entry["group"] in ("Other", "Text"):
+                    continue
+            haystack = entry["haystack"]
+            ok = True
+            for word in words:
+                if word not in haystack:
+                    ok = False
+                    break
+            if ok:
+                result.append(dict(entry))  # copy: display never enters cache
+        # Fresh display only for the rendered rows (screen cap is 100).
+        for entry in result[:100]:
+            try:
+                value = get_path(entry["path"])
+            except Exception:
+                _invalidate_cache()
+                entry["display"] = "<gone>"
+                continue
+            if _type_name(value) != entry["type"]:
+                _invalidate_cache()  # type changed (load/rollback)
+            entry["display"] = _display_safe(value)
+        return result
+
+    def safe_visible_entries(search="", group="All"):
+        try:
+            return visible_entries(search, group)
+        except Exception:
+            return []
+
+    # ---------- safe read/edit ----------
+
+    def get_path(path):
+        if isinstance(path, _STRING_TYPES) and path.startswith("["):
+            return _resolve_nested(path)[0]
+        parts = path.split(".")
+        if len(parts) == 1:
+            return getattr(store, parts[0])
+        obj = getattr(store, parts[0])
+        return getattr(obj, parts[1])
+
+    def _set_path(path, value):
+        if isinstance(path, _STRING_TYPES) and path.startswith("["):
+            _write_nested(path, value)
+            return
+        parts = path.split(".")
+        if len(parts) == 1:
+            setattr(store, parts[0], value)
+        else:
+            obj = getattr(store, parts[0])
+            setattr(obj, parts[1], value)
+
+    def _validate(old, new):
+        kind = _type_name(old)
+        if kind == "bool":
+            if not isinstance(new, bool):
+                raise ValueError("expected bool")
+        elif kind == "int":
+            if isinstance(new, bool) or not isinstance(new, _INT_TYPES):
+                raise ValueError("expected int")
+        elif kind == "float":
+            if isinstance(new, bool) or not isinstance(
+                    new, _INT_TYPES + (float,)):
+                raise ValueError("expected float")
+            new = float(new)
+            if _math.isinf(new) or _math.isnan(new):
+                raise ValueError("expected a finite float")
+        elif kind == "str":
+            if not isinstance(new, _STRING_TYPES):
+                raise ValueError("expected str")
+        else:
+            raise ValueError("type not editable yet: " + kind)
+        return new
+
+    def _retain():
+        # An edit made during a line/menu may not enter the save, because
+        # Ren'Py saves the state at the start of the current statement.
+        try:
+            _exports.retain_after_load()
+        except Exception:
+            pass
+
+    # ---------- nested editing (minimal safe, stage 4) ----------
+    # Lazy drill-down only: children are read when the user expands a
+    # node, never by a global recursive scan. Objects are read through
+    # __dict__ only (no property/getter execution). A leaf is editable
+    # only when every container above it is a Ren'Py revertable type,
+    # so rollback can restore it; plain dict/list (e.g. from json or a
+    # .py module) are read-only instead of pretending reassigning the
+    # root creates rollback. No creating/deleting keys or items.
+
+    _NESTED_MAX_DEPTH = 4
+    _NESTED_MAX_CHILDREN = 80
+    _NESTED_MAX_ROWS = 100
+
+    def _is_revertable(value):
+        try:
+            for cls in type(value).__mro__:
+                if cls.__name__.startswith("Revertable"):
+                    return True
+        except Exception:
+            pass
+        return False
+
+    def _encode_nested(root, segments):
+        return _json.dumps([root] + [list(seg) for seg in segments])
+
+    def _decode_nested(path):
+        data = _json.loads(path)
+        if not isinstance(data, _LIST) or not data:
+            raise ValueError("bad nested path")
+        root = data[0]
+        if not isinstance(root, _STRING_TYPES) or root.startswith("_") \
+                or root in _SKIP_NAMES:
+            raise ValueError("bad nested root")
+        segments = []
+        for seg in data[1:]:
+            if not isinstance(seg, _LIST) or len(seg) != 2:
+                raise ValueError("bad nested segment")
+            kind, key = seg
+            if kind in ("k", "a"):
+                if not isinstance(key, _STRING_TYPES) \
+                        or key.startswith("_"):
+                    raise ValueError("bad nested key")
+            elif kind == "i":
+                if isinstance(key, bool) or not isinstance(key, _INT_TYPES) \
+                        or key < 0:
+                    raise ValueError("bad nested index")
+            else:
+                raise ValueError("bad nested segment kind")
+            segments.append((kind, key))
+        if len(segments) > _NESTED_MAX_DEPTH:
+            raise ValueError("nested path too deep")
+        return root, segments
+
+    def nested_display(path):
+        try:
+            root, segments = _decode_nested(path)
+        except Exception:
+            return str(path)
+        text = root
+        for kind, key in segments:
+            if kind == "k":
+                text += '["' + key + '"]'
+            elif kind == "i":
+                text += "[" + str(key) + "]"
+            else:
+                text += "." + key
+        return text
+
+    def _path_label(path):
+        if isinstance(path, _STRING_TYPES) and path.startswith("["):
+            return nested_display(path)
+        return str(path)
+
+    def _resolve_nested(path):
+        """Return (value, parent, segment, editable_chain, ancestor_ids).
+        Raises ValueError when the target no longer matches the path."""
+        root, segments = _decode_nested(path)
+        store_dict = vars(store)
+        if root not in store_dict:
+            raise ValueError("variable gone: " + root)
+        value = store_dict[root]
+        parent = None
+        segment = None
+        editable_chain = True
+        # A define root is never marked changed, so a nested write
+        # would silently not enter the save. Read-only then.
+        marked = getattr(store_dict, "ever_been_changed", None)
+        if marked is not None and root not in marked:
+            editable_chain = False
+        ancestors = []
+        for kind, key in segments:
+            parent = value
+            segment = (kind, key)
+            # v1 minimal safe (Claude criterion): only an exact
+            # RevertableDict key path is editable. Lists/objects are
+            # expandable read-only until proven equally safe.
+            if kind != "k" or type(parent).__name__ != "RevertableDict":
+                editable_chain = False
+            ancestors.append(id(parent))
+            if kind == "k":
+                if not isinstance(parent, _DICT) or key not in parent:
+                    raise ValueError("key gone: " + key)
+                value = parent[key]
+            elif kind == "i":
+                if not isinstance(parent, (_LIST, _TUPLE)) \
+                        or key >= len(parent):
+                    raise ValueError("index gone: " + str(key))
+                if isinstance(parent, _TUPLE):
+                    editable_chain = False
+                value = parent[key]
+            else:  # attr: __dict__ only, never getattr/property
+                attrs = getattr(parent, "__dict__", None)
+                if not isinstance(attrs, _DICT) or key not in attrs:
+                    raise ValueError("attribute gone: " + key)
+                value = attrs[key]
+        return value, parent, segment, editable_chain, ancestors
+
+    def _write_nested(path, value):
+        _old, parent, segment, editable_chain, _anc = _resolve_nested(path)
+        if parent is None or segment is None:
+            raise ValueError("nothing to write")
+        if not editable_chain:
+            raise ValueError("read-only: container has no rollback")
+        kind, key = segment
+        if kind == "k":
+            parent[key] = value
+        elif kind == "i":
+            parent[key] = value
+        else:
+            # RevertableObject registers rollback on attribute write.
+            setattr(parent, key, value)
+
+    def _nested_child_rows(path):
+        """One level of children for an expanded node (snapshot)."""
+        value, _parent, _seg, chain, ancestors = _resolve_nested(path)
+        root, segments = _decode_nested(path)
+        depth = len(segments)
+        rows = []
+        items = []  # (segment, child_value, label)
+        truncated = 0
+        if isinstance(value, _DICT):
+            snapshot = list(value.items())
+            truncated = max(0, len(snapshot) - _NESTED_MAX_CHILDREN)
+            for key, child in snapshot[:_NESTED_MAX_CHILDREN]:
+                if isinstance(key, _STRING_TYPES) \
+                        and not key.startswith("_"):
+                    items.append((("k", key), child, key))
+                else:
+                    rows.append({"label": _display_safe(key),
+                                 "display": _display_safe(child),
+                                 "type": _type_name(child),
+                                 "editable": False, "expandable": False,
+                                 "expanded": False, "depth": depth + 1,
+                                 "npath": None,
+                                 "note": "read-only key"})
+        elif isinstance(value, (_LIST, _TUPLE)):
+            truncated = max(0, len(value) - _NESTED_MAX_CHILDREN)
+            for index in range(min(len(value), _NESTED_MAX_CHILDREN)):
+                items.append((("i", index), value[index],
+                              "[" + str(index) + "]"))
+        elif isinstance(value, (_SET, frozenset)):
+            rows.append({"label": "(set)", "display": _display_safe(value),
+                         "type": "set", "editable": False,
+                         "expandable": False, "expanded": False,
+                         "depth": depth + 1, "npath": None,
+                         "note": "read-only"})
+            return rows
+        else:
+            attrs = getattr(value, "__dict__", None)
+            if not isinstance(attrs, _DICT):
+                return rows
+            snapshot = [(k, attrs[k]) for k in sorted(attrs.keys())
+                        if isinstance(k, _STRING_TYPES)
+                        and not k.startswith("_")
+                        and not callable(attrs[k])]
+            truncated = max(0, len(snapshot) - _NESTED_MAX_CHILDREN)
+            for key, child in snapshot[:_NESTED_MAX_CHILDREN]:
+                items.append((("a", key), child, key))
+        parent_revertable = chain and \
+            type(value).__name__ == "RevertableDict"
+        for segment, child, label in items:
+            kind = _type_name(child)
+            child_path = _encode_nested(root, segments + [segment])
+            note = ""
+            expandable = kind in ("dict", "list", "object") \
+                and depth + 1 < _NESTED_MAX_DEPTH
+            if kind in ("dict", "list", "object") \
+                    and id(child) in ancestors + [id(value)]:
+                expandable = False
+                note = "cycle"
+            editable = _is_simple(child) and parent_revertable
+            if _is_simple(child) and not parent_revertable:
+                note = "read-only in this version"
+            rows.append({
+                "label": label, "display": _display_safe(child),
+                "type": kind, "editable": editable,
+                "expandable": expandable,
+                "expanded": child_path in _state.expanded,
+                "depth": depth + 1, "npath": child_path, "note": note,
+            })
+        if truncated:
+            rows.append({"label": "... truncated", "display": "",
+                         "type": "object", "editable": False,
+                         "expandable": False, "expanded": False,
+                         "depth": depth + 1, "npath": None,
+                         "note": str(truncated) + " more not shown"})
+        return rows
+
+    def nested_rows(root_name):
+        """Flattened expanded rows under a top-level variable."""
+        _ensure_state()
+        root_path = _encode_nested(root_name, [])
+        if root_path not in _state.expanded:
+            return []
+        result = []
+
+        def walk(path):
+            for row in _nested_child_rows(path):
+                if len(result) >= _NESTED_MAX_ROWS:
+                    return
+                result.append(row)
+                if row.get("expanded") and row.get("npath"):
+                    walk(row["npath"])
+
+        walk(root_path)
+        if len(result) >= _NESTED_MAX_ROWS:
+            result.append({"label": "... truncated", "display": "",
+                           "type": "object", "editable": False,
+                           "expandable": False, "expanded": False,
+                           "depth": 1, "npath": None,
+                           "note": "row limit reached"})
+        return result
+
+    def safe_nested_rows(root_name):
+        try:
+            return nested_rows(root_name)
+        except Exception:
+            return []
+
+    def is_expanded(root_name):
+        try:
+            return _encode_nested(root_name, []) in _state.expanded
+        except Exception:
+            return False
+
+    def toggle_expand(path):
+        _ensure_state()
+        # Accept a plain root name or an encoded nested path.
+        if isinstance(path, _STRING_TYPES) and not path.startswith("["):
+            path = _encode_nested(path, [])
+        if path in _state.expanded:
+            _state.expanded.discard(path)
+        else:
+            _state.expanded.add(path)
+        _restart()
+
+    # ---------- persistent (Lab only, primitives, 2-step confirm) ----------
+    # Persistent affects every save and never rolls back. Minimal safe:
+    # top-level primitives only, never persistent._* internals, file
+    # backup before writing, snapshot revalidated at apply time, and a
+    # failed save_persistent() reverts the in-memory value.
+
+    def _persistent_obj():
+        return getattr(store, "persistent", None)
+
+    def persistent_entries(search=""):
+        if safe_settings().get("mode") != "lab":
+            return []
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT):
+            return []
+        query = _norm(search).strip()
+        rows = []
+        for name in sorted(attrs.keys()):
+            if not isinstance(name, _STRING_TYPES) \
+                    or name.startswith("_"):
+                continue
+            if query and query not in _norm(name):
+                continue
+            value = attrs[name]
+            if callable(value):
+                continue
+            rows.append({
+                "name": name, "type": _type_name(value),
+                "display": _display_safe(value),
+                "editable": _is_simple(value),
+            })
+        return rows[:100]
+
+    def safe_persistent_entries(search=""):
+        try:
+            return persistent_entries(search)
+        except Exception:
+            return []
+
+    def _backup_persistent_file():
+        savedir = getattr(config, "savedir", None)
+        if not savedir or not _os.path.isdir(savedir):
+            return False
+        source = _os.path.join(savedir, "persistent")
+        if not _os.path.isfile(source):
+            return False
+        with open(source, "rb") as f:
+            digest = _hashlib.sha256(f.read()).hexdigest()
+        dest = _os.path.join(
+            savedir,
+            "modlab-persistent-backup-%d-%s"
+            % (int(_time.time() * 1000), digest[:12]))
+        _shutil.copyfile(source, dest)
+        with open(dest, "rb") as f:
+            copied = _hashlib.sha256(f.read()).hexdigest()
+        if copied != digest:
+            raise ValueError("persistent backup hash mismatch")
+        with open(dest + ".sha256", "w") as f:
+            f.write(digest + "\n")
+        return True
+
+    def ask_persistent(name, new_value):
+        if safe_settings().get("mode") != "lab":
+            _set_msg("Persistent editing is Lab mode only.")
+            _restart()
+            return False
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs \
+                or name.startswith("_"):
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return False
+        old = attrs[name]
+        try:
+            new_value = _validate(old, new_value)
+        except Exception as e:
+            _set_msg("Invalid persistent value: " + str(e))
+            _restart()
+            return False
+        store._modlab_confirm = {
+            "action": "persistent", "name": name,
+            "old": old, "new": new_value, "step": 1,
+        }
+        _restart()
+        return True
+
+    def ask_persistent_add(name, delta):
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs:
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return False
+        return ask_persistent(name, attrs[name] + delta)
+
+    def ask_persistent_toggle(name):
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs:
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return False
+        return ask_persistent(name, not attrs[name])
+
+    def _apply_persistent(confirm):
+        if safe_settings().get("mode") != "lab":
+            _set_msg("Persistent editing is Lab mode only.")
+            _restart()
+            return False
+        name = confirm.get("name")
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs \
+                or name.startswith("_"):
+            _set_msg("Persistent variable gone: " + str(name))
+            _restart()
+            return False
+        current = attrs[name]
+        if type(current) is not type(confirm.get("old")) \
+                or current != confirm.get("old"):
+            _set_msg("Persistent value changed meanwhile; "
+                     "edit aborted.")
+            _restart()
+            return False
+        try:
+            new_value = _validate(current, confirm.get("new"))
+        except Exception as e:
+            _set_msg("Invalid persistent value: " + str(e))
+            _restart()
+            return False
+        try:
+            _backup_persistent_file()
+        except Exception as e:
+            _set_msg("Persistent backup failed, edit cancelled: "
+                     + str(e))
+            _restart()
+            return False
+        setattr(obj, name, new_value)
+        try:
+            _exports.save_persistent()
+        except Exception as e:
+            setattr(obj, name, current)  # revert in memory
+            _set_msg("Saving persistent failed, reverted: " + str(e))
+            _restart()
+            return False
+        _set_msg("persistent." + name + " updated (affects all saves).")
+        _restart()
+        return True
+
+
+    def _set_msg(text):
+        try:
+            store._modlab_msg = text
+        except Exception:
+            pass
+
+    _UI_ACTIONS = set([
+        "toggle_panel", "open_panel", "close_panel", "set_tab", "set_group",
+        "clear_search", "add", "toggle", "begin_edit", "cancel_edit",
+        "save_edit", "toggle_watch", "ask_jump", "confirm_yes", "confirm_no",
+        "undo", "clear_history", "toggle_setting", "set_setting",
+        "make_backup", "export_diagnostic", "toggle_expand",
+        "ask_persistent_add", "ask_persistent_toggle",
+        "begin_persistent_edit", "focus_search", "blur_search",
+        "toggle_edit_input", "wt_tick",
+    ])
+
+    def _ui(name, *args):
+        # Only door for screen actions. ALWAYS returns None: returning the
+        # edited value would let an open choice menu below read it as the
+        # chosen option index (IndexError/TypeError in Menu.execute).
+        try:
+            if name in _UI_ACTIONS:
+                fn = globals().get(name)
+                if fn is not None:
+                    fn(*args)
+        except Exception as e:
+            # Control-flow exceptions are not errors: renpy.jump() works by
+            # raising JumpException. Swallowing it here silently killed
+            # the Labels jump in real games (found in a real-game test).
+            if type(e).__name__ in ("JumpException", "JumpOutException",
+                                    "CallException", "ReturnException",
+                                    "QuitException", "FullRestartException",
+                                    "UtterRestartException", "EndReplay"):
+                raise
+            _set_msg("Error: " + str(e))
+            _restart()
+        return None
+
+    def _restart():
+        try:
+            _exports.restart_interaction()
+        except Exception:
+            pass
+
+    def edit(path, new_value):
+        _ensure_state()
+        old = get_path(path)
+        new_value = _validate(old, new_value)
+        if safe_settings().get("auto_backup") and not _state.backup_done:
+            try:
+                copied = make_backup()
+            except Exception as e:
+                # A real backup failure blocks the edit. No save at all
+                # only warns: there is nothing to protect yet.
+                _set_msg("Backup failed, edit cancelled: " + str(e))
+                _restart()
+                raise ValueError("backup failed: " + str(e))
+            if not copied:
+                _set_msg("Warning: no save found to back up before editing.")
+        _set_path(path, new_value)
+        _retain()
+        _state.history.append({
+            "path": _path_label(path), "npath": path,
+            "old": old, "new": new_value,
+            "label": _state.current_label, "ts": int(_time.time()),
+            "ctx": _state.context_id,
+        })
+        del _state.history[:-200]
+        save_state()
+        _restart()
+        return new_value
+
+    def add(path, delta):
+        try:
+            return edit(path, get_path(path) + delta)
+        except Exception as e:
+            _set_msg("Edit failed for " + _path_label(path)
+                     + ": " + str(e))
+            _restart()
+            return None
+
+    def toggle(path):
+        try:
+            return edit(path, not get_path(path))
+        except Exception as e:
+            _set_msg("Toggle failed for " + _path_label(path)
+                     + ": " + str(e))
+            _restart()
+            return None
+
+    def undo():
+        _ensure_state()
+        if not _state.history:
+            _set_msg("Nothing to undo.")
+            _restart()
+            return None
+        last = _state.history[-1]
+        if not isinstance(last, _DICT) or "path" not in last \
+                or "old" not in last:
+            _state.history.pop()
+            _set_msg("Discarded a malformed history entry.")
+            save_state()
+            _restart()
+            return None
+        if last.get("ctx") != _state.context_id:
+            # History from another save/session must not write here.
+            _set_msg("Undo blocked: that edit belongs to another "
+                     "save/session. Clear history to start fresh.")
+            _restart()
+            return None
+        target = last.get("npath") or last["path"]
+        try:
+            current = get_path(target)
+            value = _validate(current, last["old"])
+        except Exception as e:
+            _set_msg("Undo blocked for " + str(last.get("path"))
+                     + ": " + str(e))
+            _restart()
+            return None
+        _state.history.pop()
+        _set_path(target, value)
+        _retain()
+        _set_msg("Undid edit to " + last["path"] + ".")
+        save_state()
+        _restart()
+        return last
+
+    def clear_history():
+        del _state.history[:]
+        save_state()
+        _restart()
+
+    def history_lines():
+        lines = []
+        try:
+            entries = list(reversed(_state.history))
+        except Exception:
+            return lines
+        for h in entries:
+            try:
+                if not isinstance(h, _DICT):
+                    continue
+                lines.append(str(h.get("path", "?")) + ": "
+                             + _display_safe(h.get("old")) + " -> "
+                             + _display_safe(h.get("new")))
+            except Exception:
+                continue
+        return lines
+
+    def parse_value(path, text):
+        old = get_path(path)
+        kind = _type_name(old)
+        text = text.strip()
+        if kind == "int":
+            return int(text)
+        if kind == "float":
+            value = float(text.replace(",", "."))
+            if _math.isinf(value) or _math.isnan(value):
+                raise ValueError("use a finite number")
+            return value
+        if kind == "bool":
+            low = _norm(text)
+            if low in ("true", "yes", "1", "on"):
+                return True
+            if low in ("false", "no", "0", "off"):
+                return False
+            raise ValueError("use true/false")
+        if kind == "str":
+            return text
+        raise ValueError("type not editable yet: " + kind)
+
+    def begin_edit(path):
+        store._modlab_editing = path
+        store._modlab_edit_input = True
+        try:
+            value = get_path(path)
+            store._modlab_edit_text = str(value)
+            _state.edit_snapshot = (path, value, type(value))
+        except Exception:
+            store._modlab_edit_text = ""
+            _state.edit_snapshot = None
+        _set_msg("")
+        _restart()
+
+    def begin_persistent_edit(name):
+        if safe_settings().get("mode") != "lab":
+            _set_msg("Persistent editing is Lab mode only.")
+            _restart()
+            return
+        obj = _persistent_obj()
+        attrs = getattr(obj, "__dict__", None)
+        if not isinstance(attrs, _DICT) or name not in attrs:
+            _set_msg("Persistent variable not found: " + str(name))
+            _restart()
+            return
+        store._modlab_editing = "persistent:" + name
+        store._modlab_edit_input = True
+        store._modlab_edit_text = str(attrs[name])
+        _set_msg("")
+        _restart()
+
+    def cancel_edit():
+        store._modlab_editing = None
+        store._modlab_edit_text = ""
+        _restart()
+
+    def save_edit():
+        path = getattr(store, "_modlab_editing", None)
+        if not path or not isinstance(path, _STRING_TYPES):
+            return False
+        text = getattr(store, "_modlab_edit_text", "")
+        if path.startswith("persistent:"):
+            name = path[len("persistent:"):]
+            obj = _persistent_obj()
+            attrs = getattr(obj, "__dict__", None)
+            if not isinstance(attrs, _DICT) or name not in attrs:
+                _set_msg("Persistent variable gone: " + name)
+                _restart()
+                return False
+            try:
+                old = attrs[name]
+                kind = _type_name(old)
+                if kind == "int":
+                    value = int(text.strip())
+                elif kind == "float":
+                    value = float(text.strip().replace(",", "."))
+                elif kind == "bool":
+                    low = text.strip().lower()
+                    if low in ("true", "yes", "1", "on"):
+                        value = True
+                    elif low in ("false", "no", "0", "off"):
+                        value = False
+                    else:
+                        raise ValueError("use true/false")
+                elif kind == "str":
+                    value = text
+                else:
+                    raise ValueError("type not editable: " + kind)
+            except Exception as e:
+                _set_msg("Invalid value for persistent." + name
+                         + ": " + str(e))
+                _restart()
+                return False
+            store._modlab_editing = None
+            store._modlab_edit_text = ""
+            return ask_persistent(name, value)
+        # Nested target must still be the value seen at begin_edit:
+        # a list that shifted meanwhile must not receive the write.
+        snapshot = _state.edit_snapshot
+        if snapshot is not None and snapshot[0] == path:
+            try:
+                current = get_path(path)
+            except Exception:
+                _set_msg("Target gone; edit aborted.")
+                _restart()
+                return False
+            if type(current) is not snapshot[2] \
+                    or current != snapshot[1]:
+                _set_msg("Value changed meanwhile; edit aborted.")
+                _restart()
+                return False
+        try:
+            value = parse_value(path, text)
+            edit(path, value)
+        except Exception as e:
+            _set_msg("Invalid value for " + _path_label(path)
+                     + ": " + str(e))
+            _restart()
+            return False
+        store._modlab_editing = None
+        store._modlab_edit_text = ""
+        _state.edit_snapshot = None
+        _set_msg(_path_label(path) + " updated.")
+        _restart()
+        return True
+
+    # ---------- backup, labels, watch, settings ----------
+
+    def make_backup():
+        # Backup by FILE COPY of the newest save, never renpy.save() during
+        # an interaction: saving through the engine mid-menu can corrupt
+        # the choice state. Returns False when there is no save to copy;
+        # raises when a copy was attempted and failed.
+        savedir = getattr(config, "savedir", None)
+        if not savedir or not _os.path.isdir(savedir):
+            _set_msg("Backup: save folder not found.")
+            return False
+        candidates = [f for f in _glob.glob(_os.path.join(savedir, "*.save"))
+                      if not _os.path.basename(f).startswith(
+                          ("modlab-backup", "modlab_backup"))]
+        if not candidates:
+            _set_msg("Backup: no save found to copy.")
+            return False
+        newest = max(candidates, key=lambda f: _os.path.getmtime(f))
+        dest = _os.path.join(
+            savedir,
+            "modlab-backup-%d.save" % int(_time.time() * 1000))
+        _shutil.copyfile(newest, dest)
+        _state.backup_done = True
+        _set_msg("Backup copied from " + _os.path.basename(newest)
+                 + " to " + _os.path.basename(dest) + ".")
+        return True
+
+    def labels():
+        if _state.cache_labels is None:
+            try:
+                found = sorted([l for l in _exports.get_all_labels()
+                                if isinstance(l, _STRING_TYPES)
+                                and not l.startswith("_")])
+            except Exception:
+                found = []
+            _state.cache_labels = [(l, _norm(l)) for l in found]
+        return [l for l, _n in _state.cache_labels]
+
+    def visible_labels(search=""):
+        query = _norm(search).strip()
+        labels()  # fills the cache
+        return [l for l, n in _state.cache_labels
+                if not query or query in n][:200]
+
+    def safe_visible_labels(search=""):
+        try:
+            return visible_labels(search)
+        except Exception:
+            return []
+
+    def ask_jump(label):
+        store._modlab_confirm = {"action": "jump", "label": label}
+        _restart()
+
+    def confirm_no():
+        store._modlab_confirm = None
+        _restart()
+
+    def confirm_yes():
+        confirm = ui_state()["confirm"]
+        store._modlab_confirm = None
+        if not confirm:
+            return False
+        if confirm.get("action") == "persistent":
+            if confirm.get("step") == 1:
+                store._modlab_confirm = {
+                    "action": "persistent", "name": confirm.get("name"),
+                    "old": confirm.get("old"), "new": confirm.get("new"),
+                    "step": 2,
+                }
+                _restart()
+                return True
+            return _apply_persistent(confirm)
+        if confirm.get("action") == "jump":
+            try:
+                make_backup()
+            except Exception as e:
+                _set_msg("Backup failed, jump cancelled: " + str(e))
+                _restart()
+                return False
+            close_panel()
+            _exports.jump(confirm["label"])
+            return True
+        return False
+
+    def toggle_watch(path):
+        _ensure_state()
+        if path in _state.watch:
+            _state.watch.remove(path)
+        else:
+            _state.watch.append(path)
+        save_state()
+        _restart()
+
+    def safe_watch_paths():
+        try:
+            return [w for w in _state.watch
+                    if isinstance(w, _STRING_TYPES)]
+        except Exception:
+            return []
+
+    def watch_entries():
+        _ensure_state()
+        result = []
+        for path in safe_watch_paths():
+            try:
+                result.append({"path": path,
+                               "display": _display_safe(get_path(path))})
+            except Exception:
+                result.append({"path": path, "display": "<gone>"})
+        return result
+
+    def set_setting(key, value):
+        _ensure_state()
+        if key in ("show_button", "show_watch", "auto_backup", "walkthrough"):
+            value = bool(value)
+        elif key == "mode" and value not in ("lab", "player"):
+            return
+        elif key == "walkthrough_mode" and value not in ("corner",
+                                                         "inline"):
+            return
+        _state.settings[key] = value
+        save_state()
+        _restart()
+
+    def toggle_setting(key):
+        set_setting(key, not safe_settings().get(key))
+        if key == "show_button" and not safe_settings().get(key):
+            _set_msg("Button hidden. Tap the top-left corner "
+                     "or press Alt+M to reopen ModLab.")
+            _restart()
+
+    def set_tab(tab):
+        store._modlab_tab = tab
+        _set_msg("")
+        _restart()
+
+    def set_group(group):
+        store._modlab_group = group
+        _restart()
+
+    def clear_search():
+        store._modlab_search = ""
+        _restart()
+
+    # Android keyboard: hiding the IME leaves the Ren'Py input "active"
+    # with no way to reopen it by tapping. Destroying and recreating the
+    # input displayable is the fix, so search/edit inputs only exist
+    # while their editing flag is on: Done destroys, Search recreates
+    # (two separate taps, never off+on inside one action).
+    def focus_search():
+        store._modlab_search_editing = True
+        _restart()
+
+    def blur_search():
+        store._modlab_search_editing = False
+        _restart()
+
+    def toggle_edit_input():
+        store._modlab_edit_input = not bool(
+            getattr(store, "_modlab_edit_input", True))
+        _restart()
+
+    def yes_no_label(prefix, value):
+        return prefix + ("Yes" if value else "No")
+
+    def mode_label():
+        mode = safe_settings().get("mode")
+        return "Mode: " + ("Lab" if mode == "lab" else "Player") \
+            + " (tap to switch)"
+
+    # ---------- sanitized UI state for the screen ----------
+    # UI variables live in the store (inputs need them) and therefore in
+    # saves. Anything malformed coming back from a save is reset here,
+    # before the screen renders: render must never crash.
+
+    _TABS = ("vars", "watch", "labels", "history", "persistent", "config")
+
+    def ui_state():
+        state = {"open": False, "tab": "vars", "search": "", "group": "All",
+                 "editing": None, "editing_label": "", "edit_text": "",
+                 "confirm": None, "msg": "",
+                 "search_editing": False, "edit_input": True}
+        try:
+            _ensure_state()
+            if isinstance(getattr(store, "_modlab_open", False), bool):
+                state["open"] = store._modlab_open
+            else:
+                store._modlab_open = False
+            tab = getattr(store, "_modlab_tab", "vars")
+            if tab in _TABS:
+                state["tab"] = tab
+            else:
+                store._modlab_tab = "vars"
+            search = getattr(store, "_modlab_search", "")
+            if isinstance(search, _STRING_TYPES):
+                state["search"] = search
+            else:
+                store._modlab_search = ""
+            group = getattr(store, "_modlab_group", "All")
+            if group in GROUPS:
+                state["group"] = group
+            else:
+                store._modlab_group = "All"
+            editing = getattr(store, "_modlab_editing", None)
+            if editing is None or isinstance(editing, _STRING_TYPES):
+                state["editing"] = editing
+                if isinstance(editing, _STRING_TYPES):
+                    state["editing_label"] = _path_label(editing)
+            else:
+                store._modlab_editing = None
+            edit_text = getattr(store, "_modlab_edit_text", "")
+            if isinstance(edit_text, _STRING_TYPES):
+                state["edit_text"] = edit_text
+            else:
+                store._modlab_edit_text = ""
+            confirm = getattr(store, "_modlab_confirm", None)
+            if (isinstance(confirm, _DICT)
+                    and confirm.get("action") == "jump"
+                    and isinstance(confirm.get("label"), _STRING_TYPES)):
+                state["confirm"] = confirm
+            elif (isinstance(confirm, _DICT)
+                    and confirm.get("action") == "persistent"
+                    and isinstance(confirm.get("name"), _STRING_TYPES)
+                    and not confirm.get("name", "_").startswith("_")
+                    and confirm.get("step") in (1, 2)
+                    and _is_simple(confirm.get("old"))
+                    and _is_simple(confirm.get("new"))):
+                state["confirm"] = confirm
+            elif confirm is not None:
+                store._modlab_confirm = None
+            state["search_editing"] = bool(
+                getattr(store, "_modlab_search_editing", False))
+            state["edit_input"] = bool(
+                getattr(store, "_modlab_edit_input", True))
+            msg = getattr(store, "_modlab_msg", "")
+            if isinstance(msg, _STRING_TYPES):
+                state["msg"] = msg
+            else:
+                store._modlab_msg = ""
+        except Exception:
+            pass
+        return state
+
+    # ---------- export diagnostic ----------
+
+    def _registered_screen_names(mapping):
+        # Screen registry keys are (name, variant) tuples and variant may
+        # be None; sorting them raw compares str with None and raises.
+        names = []
+        for key in mapping.keys():
+            try:
+                if isinstance(key, _TUPLE):
+                    name = str(key[0])
+                    variant = key[1] if len(key) > 1 else None
+                    if variant is not None:
+                        name = name + "|" + str(variant)
+                else:
+                    name = str(key)
+            except Exception:
+                continue
+            if name not in names:
+                names.append(name)
+        names.sort()
+        return names
+
+    def export_diagnostic():
+        data = {
+            "modlab_version": VERSION,
+            "config_name": getattr(config, "name", None),
+            "config_version": getattr(config, "version", None),
+            "labels": labels(),
+            "variables": discover(),
+            "menus": [],
+        }
+        try:
+            import renpy.display.screen as _scr
+            data["screens"] = _registered_screen_names(_scr.screens)
+        except Exception as e:
+            data["screens_error"] = str(e)
+        try:
+            data["walkthrough_debug"] = walkthrough_debug()
+        except Exception as e:
+            data["walkthrough_debug"] = {
+                "reason_code": "debug_exception",
+                "reason": "Walkthrough debug collection failed.",
+                "error": type(e).__name__ + ": " + str(e),
+            }
+        try:
+            for stmt in renpy.game.script.all_stmts:
+                if type(stmt).__name__ != "Menu":
+                    continue
+                try:
+                    items = []
+                    for item in stmt.items:
+                        effects = []
+                        block = item[2] if len(item) > 2 else None
+                        if block:
+                            for sub in block:
+                                code = getattr(sub, "code", None)
+                                src = getattr(code, "source", None) \
+                                    if code else None
+                                if src:
+                                    effects.append(src)
+                                elif type(sub).__name__ == "Jump":
+                                    effects.append(
+                                        "Jump " + str(getattr(sub, "target",
+                                                              "")))
+                                elif type(sub).__name__ == "Call":
+                                    effects.append(
+                                        "Call " + str(getattr(sub, "label",
+                                                              "")))
+                        items.append({
+                            "choice": item[0],
+                            "condition": item[1] if len(item) > 1 else None,
+                            "effects": effects,
+                        })
+                    data["menus"].append({
+                        "file": getattr(stmt, "filename", None),
+                        "line": getattr(stmt, "linenumber", None),
+                        "items": items,
+                    })
+                except Exception:
+                    continue
+        except Exception as e:
+            data["menus_error"] = str(e)
+        path = None
+        for folder in (getattr(config, "basedir", None),
+                       getattr(config, "savedir", None)):
+            if not folder:
+                continue
+            candidate = _os.path.join(folder, "modlab-diagnostic.json")
+            try:
+                with open(candidate, "w") as f:
+                    _json.dump(_plain(data), f, ensure_ascii=True, indent=1)
+                path = candidate
+                break
+            except Exception:
+                continue
+        if path:
+            _set_msg("Diagnostic exported: " + _os.path.basename(path))
+        else:
+            _set_msg("Diagnostic export failed: no writable folder.")
+        _restart()
+        return path
+
+
+    # ---------- walkthrough overlay (read-only, no wrapper) ----------
+    # Design choice (Claude review over the GPT wrapper): never touch
+    # store.menu or choice texts. The overlay only READS the showing
+    # "choice" screen plus the current AST Menu node; each screen item's
+    # action.value is the AST item index, so hidden/conditional choices
+    # cannot shift annotations. Custom screens, NVL and call-screen
+    # choices simply show nothing. Ambiguous or unknown => no annotation
+    # for that item. The game menu is preserved by construction.
+
+    def _wt_literal(node):
+        # Numeric/bool/str literal value or None sentinel tuple.
+        try:
+            if isinstance(node, _ast.Num):
+                return (True, node.n)
+            if isinstance(node, _ast.UnaryOp) and isinstance(
+                    node.op, (_ast.USub, _ast.UAdd)):
+                ok, val = _wt_literal(node.operand)
+                if ok and isinstance(val, (int, float)) \
+                        and not isinstance(val, bool):
+                    return (True, -val if isinstance(node.op, _ast.USub)
+                            else val)
+                return (False, None)
+            if isinstance(node, _ast.Name):
+                if node.id in ("True", "False", "None"):
+                    return (True, {"True": True, "False": False,
+                                   "None": None}[node.id])
+                return (False, None)
+            if isinstance(node, _ast.Str):
+                return (True, node.s)
+            const = getattr(_ast, "Constant", None)
+            if const is not None and isinstance(node, const):
+                if isinstance(node.value, (bool, int, float)) or \
+                        node.value is None or \
+                        isinstance(node.value, _STRING_TYPES):
+                    return (True, node.value)
+        except Exception:
+            pass
+        return (False, None)
+
+    def _wt_target(node):
+        # Dotted path for Name/Attribute/literal-subscript, else None.
+        try:
+            if isinstance(node, _ast.Name):
+                return node.id
+            if isinstance(node, _ast.Attribute):
+                base = _wt_target(node.value)
+                return base + "." + node.attr if base else None
+            if isinstance(node, _ast.Subscript):
+                base = _wt_target(node.value)
+                if not base:
+                    return None
+                sl = node.slice
+                index = getattr(sl, "value", sl)  # py2 Index wrapper
+                ok, val = _wt_literal(index)
+                if ok and isinstance(val, _STRING_TYPES):
+                    return base + "." + val
+                if ok and isinstance(val, _INT_TYPES) \
+                        and not isinstance(val, bool):
+                    return base + "[" + str(val) + "]"
+        except Exception:
+            pass
+        return None
+
+    def _wt_fmt_value(val):
+        if isinstance(val, bool) or val is None:
+            return str(val)
+        if isinstance(val, float):
+            return ("%g" % val)
+        if isinstance(val, _STRING_TYPES):
+            text = val if len(val) <= 18 else val[:17] + "~"
+            return "'" + text + "'"
+        return str(val)
+
+    _WT_CALL_VERBS = ("add", "modify", "change", "increase",
+                      "decrease", "adjust", "update", "set")
+    _WT_CALL_NOUNS = ("point", "points", "stat", "stats", "love",
+                      "trust", "affection", "relationship", "score",
+                      "journey", "corruption", "submission")
+
+    def _wt_call_name(node):
+        # Plain or dotted function name from a Call node, else None.
+        try:
+            return _wt_target(node.func)
+        except Exception:
+            return None
+
+    def _wt_mark_unknown(state, conditional):
+        state["unknown"] = True
+        if conditional:
+            state["conditional_unknown"] = True
+        else:
+            state["unconditional_unknown"] = True
+
+    def _wt_call_effect(call, prefix, state):
+        """Readable annotation for a safe point/stat call, else None.
+
+        Safe means: name contains a known verb and noun (add_*_points,
+        modify_*_stat, change_love, ...), every argument is a literal,
+        and the last argument is a number. The label is built only from
+        the literal string args, e.g. add_journey_points("Alissa",
+        "corrupt", 1) -> "Alissa corrupt +1". Anything else is recorded
+        in state["functions"] so the choice shows "? name()" instead of
+        silence, and the debug can tell function_unknown from no_effect.
+        """
+        name = _wt_call_name(call)
+        short = name.split(".")[-1] if name else None
+        if not short:
+            _wt_mark_unknown(state, bool(prefix))
+            return None
+        lowered = short.lower()
+        parts = [part for part in lowered.split("_") if part]
+        safe_name = any(part in _WT_CALL_VERBS for part in parts) \
+            and any(part in _WT_CALL_NOUNS for part in parts)
+        args = []
+        literal = True
+        for arg in getattr(call, "args", []) or []:
+            ok, val = _wt_literal(arg)
+            if not ok:
+                literal = False
+                break
+            args.append(val)
+        keywords = getattr(call, "keywords", []) or []
+        if keywords:
+            literal = False
+        if not safe_name or not literal or not args \
+                or not isinstance(args[-1], (int, float)) \
+                or isinstance(args[-1], bool):
+            _wt_mark_unknown(state, bool(prefix))
+            state.setdefault("functions", [])
+            if short not in state["functions"]:
+                state["functions"].append(short)
+            return None
+        amount = args[-1]
+        labels = [str(arg) for arg in args[:-1]
+                  if isinstance(arg, _STRING_TYPES) and arg]
+        if not labels:
+            # Derive the stat from the name: add_love_points(3) -> love.
+            middle = [part for part in parts
+                      if part not in _WT_CALL_VERBS
+                      and part not in ("point", "points", "stat",
+                                       "stats")]
+            labels = middle[:2]
+        # Show the source function and the literal argument only:
+        # the function may clamp or invert it, so no delta is promised.
+        return (prefix + " ".join(labels) + " "
+                + _wt_fmt_value(amount)
+                + " via " + short).strip()
+
+    def _wt_python_effects(source, conditional, effects, state):
+        try:
+            tree = _ast.parse(source)
+        except Exception:
+            _wt_mark_unknown(state, conditional)
+            return
+        for node in tree.body:
+            try:
+                _wt_py_node(node, conditional, effects, state)
+            except Exception:
+                _wt_mark_unknown(state, conditional)
+
+    def _wt_py_node(node, conditional, effects, state):
+        prefix = "maybe " if conditional else ""
+        if isinstance(node, _ast.AugAssign):
+            target = _wt_target(node.target)
+            ok, val = _wt_literal(node.value)
+            if target and ok and isinstance(val, (int, float)) \
+                    and not isinstance(val, bool) \
+                    and isinstance(node.op, (_ast.Add, _ast.Sub)):
+                amount = val if isinstance(node.op, _ast.Add) else -val
+                sign = "+" if amount >= 0 else "-"
+                effects.append(prefix + target + " " + sign
+                               + _wt_fmt_value(abs(amount)))
+            else:
+                _wt_mark_unknown(state, conditional)
+            return
+        if isinstance(node, _ast.Assign) and len(node.targets) == 1:
+            target = _wt_target(node.targets[0])
+            ok, val = _wt_literal(node.value)
+            if target and ok:
+                effects.append(prefix + target + " = "
+                               + _wt_fmt_value(val))
+            else:
+                _wt_mark_unknown(state, conditional)
+            return
+        if isinstance(node, _ast.If):
+            for sub in node.body + node.orelse:
+                _wt_py_node(sub, True, effects, state)
+            return
+        if isinstance(node, (_ast.For, _ast.While)):
+            for sub in node.body:
+                _wt_py_node(sub, True, effects, state)
+            return
+        if isinstance(node, _ast.Expr):
+            # A bare call: recognized statically when it matches a safe
+            # point/stat pattern with literal args; otherwise recorded
+            # as an unknown function. Never executed or guessed.
+            if isinstance(node.value, _ast.Call):
+                note = _wt_call_effect(node.value, prefix, state)
+                if note:
+                    effects.append(note)
+                return
+            ok, _val = _wt_literal(node.value)
+            if not ok:
+                _wt_mark_unknown(state, conditional)
+            return
+        if isinstance(node, _ast.Pass):
+            return
+        _wt_mark_unknown(state, conditional)
+
+    def _wt_block_effects(block, conditional, effects, state, depth):
+        if depth > 6:
+            _wt_mark_unknown(state, conditional)
+            return
+        if not block:
+            return
+        for stmt in block:
+            try:
+                name = type(stmt).__name__
+                if name == "Python":
+                    code = getattr(stmt, "code", None)
+                    source = getattr(code, "source", None) if code else None
+                    if source:
+                        _wt_python_effects(source, conditional,
+                                           effects, state)
+                    else:
+                        _wt_mark_unknown(state, conditional)
+                elif name == "If":
+                    for entry in getattr(stmt, "entries", []) or []:
+                        _wt_block_effects(entry[1], True, effects,
+                                          state, depth + 1)
+                elif name == "While":
+                    _wt_block_effects(getattr(stmt, "block", None), True,
+                                      effects, state, depth + 1)
+                elif name in ("Jump", "Call", "Menu", "Return"):
+                    # Downstream effects are not claimed.
+                    _wt_mark_unknown(state, conditional)
+                elif name in ("Say", "TranslateSay", "Pass", "With",
+                              "Show", "Scene", "Hide"):
+                    # Harmless allowlist for a "no change" claim. A
+                    # dynamic display expression can run game code, so
+                    # that form is unknown instead of harmless.
+                    sdict = getattr(stmt, "__dict__", None) or {}
+                    if sdict.get("expression"):
+                        _wt_mark_unknown(state, conditional)
+                else:
+                    # Unknown container/statement: still collect any
+                    # readable effects inside, but never claim the
+                    # result is complete.
+                    _wt_mark_unknown(state, conditional)
+                    sub = getattr(stmt, "block", None)
+                    if isinstance(sub, (_LIST, _TUPLE)) and sub:
+                        _wt_block_effects(sub, conditional, effects,
+                                          state, depth + 1)
+            except Exception:
+                _wt_mark_unknown(state, conditional)
+
+    def choice_info(block):
+        """Annotation info for one choice block. Read-only.
+
+        Every choice gets an annotation. "no change" is claimed only
+        when the whole block was recognized and harmless/effect-free.
+        Jump/call/return, unknown Python/functions/statements and
+        unresolved conditionals stay "unknown" (or "conditional
+        unknown" when the unknown part is conditional), never a false
+        "no change". Known effects plus an unknown remainder say
+        "may be more".
+        """
+        effects = []
+        state = {"unknown": False, "conditional_unknown": False,
+                 "unconditional_unknown": False, "functions": []}
+        try:
+            _wt_block_effects(block, False, effects, state, 0)
+        except Exception:
+            return {"effects": ["unknown"], "functions": [],
+                    "unknown": True, "status": "unknown"}
+        seen = []
+        for effect in effects:
+            if effect not in seen:
+                seen.append(effect)
+        shown = seen[:5]
+        if len(seen) > 5:
+            shown.append("+" + str(len(seen) - 5) + " more")
+        conditional_only = bool(state["conditional_unknown"]
+                                and not state["unconditional_unknown"])
+        if shown and state["unknown"]:
+            shown.append("conditional: may be more" if conditional_only
+                         else "may be more")
+            status = "partial"
+        elif shown:
+            status = "conditional" if any(
+                effect.startswith("maybe ") for effect in shown) \
+                else "effects"
+        elif state["functions"]:
+            # Only unknown function call(s): name them, never guess.
+            for fname in state["functions"][:2]:
+                shown.append("? " + fname + "()")
+            if conditional_only:
+                shown.append("conditional")
+            status = "function_unknown"
+        elif state["unknown"]:
+            shown.append("conditional unknown" if conditional_only
+                         else "unknown")
+            status = "conditional_unknown" if conditional_only \
+                else "unknown"
+        else:
+            shown.append("no change")
+            status = "no_change"
+        return {"effects": shown,
+                "functions": list(state["functions"]),
+                "unknown": bool(state["unknown"]),
+                "status": status}
+
+    def choice_effects(block):
+        """Static annotation strings for one choice block (read-only)."""
+        return choice_info(block)["effects"]
+
+    def _wt_node_effects(node):
+        key = getattr(node, "name", None)
+        cache_key = key if isinstance(key, _TUPLE) else id(node)
+        cached = _state.walk_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        result = []
+        for item in getattr(node, "items", []) or []:
+            try:
+                result.append(choice_info(
+                    item[2] if len(item) > 2 else None))
+            except Exception:
+                result.append({"effects": ["unknown"], "functions": [],
+                               "unknown": True, "status": "unknown"})
+        if len(_state.walk_cache) > 512:
+            _state.walk_cache.clear()
+        _state.walk_cache[cache_key] = result
+        return result
+
+    _WT_REASONS = {
+        "ok": "Annotations computed for the showing menu.",
+        "toggle_off": "Walkthrough toggle is off in Config.",
+        "choice_screen_not_showing": "No screen named 'choice' is "
+            "showing (custom choice screen, NVL menu, call screen, "
+            "or no menu open).",
+        "node_lookup_failed": "Current script node could not be "
+            "looked up from the context.",
+        "node_not_menu": "Current script node is not a Menu node.",
+        "items_unavailable": "The 'choice' screen has no readable "
+            "'items' variable (missing or not a list).",
+        "no_valid_item_index": "No showing item carries an integer "
+            "action.value index into the AST menu.",
+        "index_out_of_range": "Every item index falls outside the "
+            "AST menu items.",
+        "no_annotatable_effects": "Menu matched, but no showing "
+            "choice could be listed.",
+        "function_unknown": "Legacy code: unknown functions are now "
+            "listed per choice instead of silencing the legend.",
+        "exception": "Walkthrough collection raised an exception.",
+    }
+
+    def _wt_safe_text(value, limit=120):
+        try:
+            if isinstance(value, _STRING_TYPES):
+                text = value
+            else:
+                text = repr(value)
+        except Exception:
+            return "<unrepr>"
+        if len(text) > limit:
+            text = text[:limit - 1] + "~"
+        return text
+
+    def _wt_showing_screens():
+        showing = {}
+        for layer in ("master", "screens", "overlay", "transient"):
+            try:
+                tags = _exports.get_showing_tags(layer)
+                showing[layer] = sorted(
+                    [str(t) for t in tags]) if tags else []
+            except Exception:
+                continue
+        return showing
+
+    def _wt_collect(build_debug):
+        """(lines, debug) for the showing choice menu, read-only.
+
+        lines is exactly what the overlay may show now (toggle and
+        panel gates applied). debug records every gate and the exact
+        silence reason; it is collected without executing game code,
+        and the underlying menu is inspected even while the panel is
+        open, because that is when the diagnostic is exported.
+        """
+        debug = {}
+        lines = []
+        reason = "ok"
+        try:
+            toggle = bool(safe_settings().get("walkthrough", True))
+            panel_open = bool(ui_state()["open"])
+            if build_debug:
+                debug["toggle_on"] = toggle
+                debug["walkthrough_mode"] = safe_settings().get(
+                    "walkthrough_mode", "corner")
+                debug["panel_open"] = panel_open
+                debug["current_label"] = _wt_safe_text(
+                    get_current_label())
+                debug["showing_screens"] = _wt_showing_screens()
+            screen = _exports.get_screen("choice")
+            if build_debug:
+                debug["choice_screen_found"] = screen is not None
+                debug["choice_screen_name"] = _wt_safe_text(
+                    getattr(screen, "screen_name", None)) \
+                    if screen is not None else None
+                scope = getattr(screen, "scope", None) \
+                    if screen is not None else None
+                debug["choice_scope_keys"] = sorted(
+                    [str(k) for k in scope.keys()]) \
+                    if isinstance(scope, _DICT) else None
+            if screen is None:
+                reason = "choice_screen_not_showing"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
+            current = None
+            node = None
+            try:
+                current = renpy.game.context().current
+            except Exception as e:
+                if build_debug:
+                    debug["context_error"] = type(e).__name__ \
+                        + ": " + str(e)
+            if build_debug:
+                debug["context_current"] = _wt_safe_text(current)
+                debug["context_current_type"] = type(current).__name__
+            try:
+                node = renpy.game.script.lookup(current)
+            except Exception as e:
+                if build_debug:
+                    debug["node_lookup_error"] = type(e).__name__ \
+                        + ": " + str(e)
+                reason = "node_lookup_failed"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
+            if build_debug:
+                debug["node_type"] = type(node).__name__ \
+                    if node is not None else None
+                debug["node_name"] = _wt_safe_text(
+                    getattr(node, "name", None))
+                debug["node_file"] = _wt_safe_text(
+                    getattr(node, "filename", None))
+                debug["node_line"] = getattr(node, "linenumber", None)
+            if type(node).__name__ != "Menu":
+                reason = "node_not_menu"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
+            effects_by_index = _wt_node_effects(node)
+            if build_debug:
+                ast_items = []
+                for pos, item in enumerate(
+                        getattr(node, "items", []) or []):
+                    try:
+                        ast_items.append({
+                            "index": pos,
+                            "choice": _wt_safe_text(item[0]),
+                            "condition": _wt_safe_text(
+                                item[1] if len(item) > 1 else None),
+                            "has_block": bool(
+                                len(item) > 2 and item[2]),
+                            "effects": effects_by_index[pos]["effects"]
+                                if pos < len(effects_by_index) else [],
+                            "functions": effects_by_index[pos]["functions"]
+                                if pos < len(effects_by_index) else [],
+                            "status": effects_by_index[pos].get("status")
+                                if pos < len(effects_by_index) else None,
+                        })
+                    except Exception:
+                        ast_items.append({"index": pos,
+                                          "error": "unreadable"})
+                debug["ast_items"] = ast_items
+            items = None
+            try:
+                items = _exports.get_screen_variable("items", "choice")
+            except Exception as e:
+                if build_debug:
+                    debug["items_error"] = type(e).__name__ \
+                        + ": " + str(e)
+            if build_debug:
+                debug["items_type"] = type(items).__name__ \
+                    if items is not None else None
+                debug["items_count"] = len(items) \
+                    if isinstance(items, (_LIST, _TUPLE)) else None
+            if not isinstance(items, (_LIST, _TUPLE)):
+                reason = "items_unavailable"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
+            item_debug = []
+            valid_index = 0
+            in_range = 0
+            for pos, item in enumerate(items):
+                entry = {"position": pos}
+                try:
+                    caption = item[0]
+                    action = item[1] if len(item) > 1 else None
+                    index = getattr(action, "value", None) \
+                        if action is not None else None
+                    if build_debug:
+                        entry["caption"] = _wt_safe_text(caption)
+                        entry["caption_type"] = type(caption).__name__
+                        entry["action_type"] = type(action).__name__ \
+                            if action is not None else None
+                        entry["action_value"] = _wt_safe_text(index)
+                        entry["action_value_type"] = \
+                            type(index).__name__ \
+                            if index is not None else None
+                    if action is None or not isinstance(
+                            caption, _STRING_TYPES):
+                        entry["skip_reason"] = "caption_only"
+                        item_debug.append(entry)
+                        continue  # caption, not a choice
+                    if not isinstance(index, _INT_TYPES) \
+                            or isinstance(index, bool):
+                        entry["skip_reason"] = "index_not_int"
+                        item_debug.append(entry)
+                        continue
+                    valid_index += 1
+                    if index < 0 or index >= len(effects_by_index):
+                        entry["skip_reason"] = "index_out_of_range"
+                        item_debug.append(entry)
+                        continue
+                    in_range += 1
+                    info = effects_by_index[index]
+                    effects = info["effects"]
+                    if build_debug:
+                        entry["effects"] = effects
+                        entry["functions"] = info["functions"]
+                        entry["status"] = info.get("status")
+                    text = caption
+                    # Strip simple text tags for the reference label.
+                    text = _re.sub(r"\{[^}]*\}", "", text)
+                    text = text.replace("[[", "[").replace("{{", "{")
+                    if len(text) > 42:
+                        text = text[:41] + "~"
+                    lines.append((text, ", ".join(effects), index, tuple(effects)))
+                    entry["skip_reason"] = None
+                    item_debug.append(entry)
+                except Exception as e:
+                    entry["skip_reason"] = "item_exception"
+                    entry["error"] = type(e).__name__ + ": " + str(e)
+                    item_debug.append(entry)
+                    continue
+            if build_debug:
+                debug["items"] = item_debug
+            # Every showing choice is listed, in game order. The
+            # overlay shrinks its type/spacing for long menus instead
+            # of dropping choices.
+            if lines:
+                reason = "ok"
+            elif valid_index == 0:
+                reason = "no_valid_item_index"
+            elif in_range == 0:
+                reason = "index_out_of_range"
+            else:
+                reason = "no_annotatable_effects"
+            return _wt_finish(lines, debug, reason, toggle,
+                              panel_open, build_debug)
+        except Exception as e:
+            if build_debug:
+                debug["error"] = type(e).__name__ + ": " + str(e)
+            return [], _wt_reason(debug, "exception", build_debug)
+
+    def _wt_reason(debug, reason, build_debug):
+        if build_debug:
+            debug["reason_code"] = reason
+            debug["reason"] = _WT_REASONS.get(reason, reason)
+        return debug
+
+    def _wt_finish(lines, debug, reason, toggle, panel_open,
+                   build_debug):
+        # Toggle off is the reported reason even when the underlying
+        # menu state was also collected for the diagnostic.
+        if not toggle:
+            reason = "toggle_off"
+        if build_debug:
+            debug["lines"] = [[e[0], e[1]] for e in lines]
+            debug["lines_shown_now"] = len(lines) \
+                if toggle and not panel_open else 0
+            _wt_reason(debug, reason, build_debug)
+        shown = lines if toggle and not panel_open else []
+        return shown, debug
+
+    def walkthrough_lines():
+        """[(choice_text, annotation)] for the showing choice menu.
+
+        Read-only: any doubt at all returns [] and the game is untouched.
+        """
+        try:
+            return _wt_collect(False)[0]
+        except Exception:
+            return []
+
+    def walkthrough_debug():
+        """Full walkthrough state for the exported diagnostic."""
+        try:
+            return _wt_collect(True)[1]
+        except Exception as e:
+            return {"reason_code": "exception",
+                    "reason": _WT_REASONS["exception"],
+                    "error": type(e).__name__ + ": " + str(e)}
+
+    def wt_tone(effects):
+        """gain/loss/mixed/neutral from annotation signs (color aid
+        only; the + and - signs stay readable without color)."""
+        gain = loss = False
+        for effect in effects or []:
+            if " +" in effect:
+                gain = True
+            if " -" in effect:
+                loss = True
+            if effect in ("unknown", "conditional unknown") or \
+                    effect.startswith("? ") or \
+                    "may be more" in effect:
+                return "mixed"
+        if gain and loss:
+            return "mixed"
+        if gain:
+            return "gain"
+        if loss:
+            return "loss"
+        return "neutral"
+
+    _WT_COLORS = {"gain": "#4dffb8", "loss": "#ff8fa3",
+                  "mixed": "#ffcf7a", "neutral": "#d9d4f2"}
+
+    def wt_color(effects):
+        return _WT_COLORS.get(wt_tone(effects), "#d9d4f2")
+
+    def _wt_focus_rects():
+        """{ast_index: (x, y, w, h)} for choice buttons, or {}.
+
+        Reads the engine focus list (bounds of every focusable widget
+        from the last render) and matches each entry to a menu item by
+        its action value, never by text or position. Any ambiguity
+        (duplicate index, unreadable entry) drops that index, which
+        makes the caller fall back to the corner legend. Read-only.
+        """
+        rects = {}
+        try:
+            import renpy.display.focus as _focus
+            for entry in list(getattr(_focus, "focus_list", []) or []):
+                try:
+                    # __dict__ reads only: no getter/property of a
+                    # game displayable ever runs for positioning.
+                    edict = getattr(entry, "__dict__", None) or {}
+                    screen = edict.get("screen")
+                    sdict = getattr(screen, "__dict__", None) or {}
+                    screen = sdict.get("screen_name", screen)
+                    name = screen[0] if isinstance(
+                        screen, (_LIST, _TUPLE)) and screen else screen
+                    if name != "choice":
+                        continue
+                    widget = edict.get("widget")
+                    wdict = getattr(widget, "__dict__", None) or {}
+                    action = wdict.get("action")
+                    actions = action if isinstance(
+                        action, (_LIST, _TUPLE)) else [action]
+                    values = []
+                    for act in actions:
+                        adict = getattr(act, "__dict__", None) or {}
+                        value = adict.get("value")
+                        if isinstance(value, _INT_TYPES) and not \
+                                isinstance(value, bool):
+                            values.append(value)
+                    if len(values) != 1:
+                        continue
+                    x, y = edict.get("x"), edict.get("y")
+                    w, h = edict.get("w"), edict.get("h")
+                    if None in (x, y, w, h) or w <= 0 or h <= 0:
+                        continue
+                    if values[0] in rects:
+                        rects[values[0]] = None  # ambiguous
+                    else:
+                        rects[values[0]] = (float(x), float(y),
+                                            float(w), float(h))
+                except Exception:
+                    continue
+        except Exception:
+            return {}
+        return rects
+
+    def walkthrough_inline():
+        """[(annotation, effects, x, y, w, h)] beside each choice.
+
+        Only when the player chose inline mode AND every annotated
+        choice matched exactly one on-screen button; otherwise []
+        and the overlay shows the corner legend instead. The plates
+        are plain text frames (no button, no action), placed beside
+        the choice, so they never intercept the tap.
+        """
+        try:
+            if safe_settings().get("walkthrough_mode") != "inline":
+                return []
+            lines = _wt_collect(False)[0]
+            if not lines:
+                return []
+            rects = _wt_focus_rects()
+            sw = float(config.screen_width)
+            sh = float(config.screen_height)
+            out = []
+            for _text, ann, index, effects in lines:
+                rect = rects.get(index)
+                if not rect:
+                    return []  # not all matched: corner fallback
+                x, y, w, h = rect
+                if x < 0 or y < 0 or x + w > sw or y + h > sh:
+                    return []
+                out.append((ann, effects, x, y, w, h))
+            return out
+        except Exception:
+            return []
+
+    def wt_mode_label():
+        mode = safe_settings().get("walkthrough_mode", "corner")
+        return "Walkthrough position: " + (
+            "Inline (experimental)" if mode == "inline"
+            else "Corner") + " (tap to switch)"
+
+    def wt_tick():
+        # Overlay screens are not re-evaluated when a menu opens, so a
+        # timer polls the annotation signature and only restarts the
+        # interaction when it actually changed.
+        try:
+            sig = (tuple(walkthrough_lines()),
+                   tuple(walkthrough_inline()),
+                   safe_settings().get("walkthrough_mode"))
+            if sig != _state.wt_sig:
+                _state.wt_sig = sig
+                _restart()
+        except Exception:
+            pass
+
+    # ---------- panel and hooks ----------
+
+    def open_panel():
+        _ensure_state()
+        _invalidate_cache()
+        _install_hooks()
+        store._modlab_open = True
+        _restart()
+
+    def close_panel():
+        store._modlab_open = False
+        store._modlab_confirm = None
+        _restart()
+
+    def toggle_panel():
+        if ui_state()["open"]:
+            close_panel()
+        else:
+            open_panel()
+
+    # Recovery hotspot: show_button=False persists in modlab.json in the
+    # save folder, so reinstalling this file does not bring the button
+    # back, and phones have no Alt+M. While the button is hidden and the
+    # panel is closed, a small invisible zone in the top-left corner
+    # (where the button was) reopens the panel on tap. It exists only in
+    # that state, so it never blocks the game beyond that small corner.
+    def recovery_hotspot_size(screen_w=None, screen_h=None):
+        try:
+            sw = int(screen_w or config.screen_width)
+            sh = int(screen_h or config.screen_height)
+        except Exception:
+            sw, sh = 1280, 720
+        width = int(max(64, min(132, sw * 0.07)))
+        height = int(max(56, min(96, sh * 0.09)))
+        return (width, height)
+
+    def recovery_hotspot_active(settings=None):
+        try:
+            current = settings if isinstance(settings, _DICT) \
+                else safe_settings()
+            return (not current.get("show_button", True)
+                    and not ui_state()["open"])
+        except Exception:
+            return False
+
+    _old_label_callback = [None]
+
+    def _label_callback(name, abnormal):
+        _state.current_label = name
+        _invalidate_cache()
+        old = _old_label_callback[0]
+        if old is not None and old is not _label_callback:
+            try:
+                old(name, abnormal)
+            except Exception:
+                pass
+
+    def _install_hooks():
+        # Idempotent: a game (or another mod) that reassigns
+        # overlay_screens / label_callback after our init must not make
+        # the panel silently disappear.
+        try:
+            screens = config.overlay_screens
+            if isinstance(screens, (_LIST, _TUPLE)):
+                if "modlab_overlay" not in screens:
+                    if isinstance(screens, _TUPLE):
+                        config.overlay_screens = list(screens) \
+                            + ["modlab_overlay"]
+                    else:
+                        screens.append("modlab_overlay")
+        except Exception:
+            pass
+        try:
+            current = getattr(config, "label_callback", None)
+            if current is not _label_callback:
+                _old_label_callback[0] = current
+                config.label_callback = _label_callback
+        except Exception:
+            pass
+
+    def _after_load():
+        # New save context: history/backup from before must not leak in,
+        # and UI state saved inside the game save starts closed.
+        try:
+            _state.context_seq += 1
+            _state.context_id = "ctx-%d-%d" % (_state.context_seq,
+                                               int(_time.time()))
+            _state.backup_done = False
+            _invalidate_cache()
+            store._modlab_open = False
+            store._modlab_confirm = None
+            store._modlab_editing = None
+            _install_hooks()
+        except Exception:
+            pass
+
+    def _register_callback(list_name, fn):
+        try:
+            callbacks = getattr(config, list_name, None)
+            if isinstance(callbacks, _LIST) and fn not in callbacks:
+                callbacks.append(fn)
+        except Exception:
+            pass
+
+    _install_hooks()
+    _register_callback("start_callbacks", _install_hooks)
+    _register_callback("after_load_callbacks", _after_load)
+    load_state()
+
+screen modlab_glass(r, bg, border, pad):
+    # AURORA V2 glass: two-step chamfered corners/pills from partitioned
+    # Solid bands, 1px luminous border, translucent indigo over the game.
+    # No assets, no embedded fonts.
+    $ _r2 = max(2, int(r / 2))
+    vbox:
+        spacing 0
+        xfill True
+        frame:
+            xfill True
+            background "#00000000"
+            padding (r, 0)
+            frame:
+                xfill True
+                ysize _r2
+                background border
+                padding (1, 0)
+                frame:
+                    xfill True
+                    ysize (_r2 - 1)
+                    yalign 1.0
+                    background bg
+                    padding (0, 0)
+                    null
+        frame:
+            xfill True
+            background "#00000000"
+            padding (_r2, 0)
+            frame:
+                xfill True
+                ysize (r - _r2)
+                background border
+                padding (1, 0)
+                frame:
+                    xfill True
+                    ysize (r - _r2)
+                    background bg
+                    padding (0, 0)
+                    null
+        frame:
+            xfill True
+            background border
+            padding (1, 0)
+            frame:
+                xfill True
+                background bg
+                padding pad
+                transclude
+        frame:
+            xfill True
+            background "#00000000"
+            padding (_r2, 0)
+            frame:
+                xfill True
+                ysize (r - _r2)
+                background border
+                padding (1, 0)
+                frame:
+                    xfill True
+                    ysize (r - _r2)
+                    background bg
+                    padding (0, 0)
+                    null
+        frame:
+            xfill True
+            background "#00000000"
+            padding (r, 0)
+            frame:
+                xfill True
+                ysize _r2
+                background border
+                padding (1, 0)
+                frame:
+                    xfill True
+                    ysize (_r2 - 1)
+                    yalign 0.0
+                    background bg
+                    padding (0, 0)
+                    null
+
+screen modlab_pill(w, h, bg, border):
+    fixed:
+        xysize (w, h)
+        frame:
+            xpos 16
+            ypos 0
+            xsize (w - 32)
+            ysize 5
+            background border
+            padding (0, 0)
+            null
+        frame:
+            xpos 7
+            ypos 5
+            xsize (w - 14)
+            ysize 6
+            background border
+            padding (0, 0)
+            null
+        frame:
+            xpos 0
+            ypos 11
+            xsize w
+            ysize (h - 22)
+            background border
+            padding (0, 0)
+            null
+        frame:
+            xpos 7
+            ypos (h - 11)
+            xsize (w - 14)
+            ysize 6
+            background border
+            padding (0, 0)
+            null
+        frame:
+            xpos 16
+            ypos (h - 5)
+            xsize (w - 32)
+            ysize 5
+            background border
+            padding (0, 0)
+            null
+        frame:
+            xpos 17
+            ypos 1
+            xsize (w - 34)
+            ysize 4
+            background bg
+            padding (0, 0)
+            null
+        frame:
+            xpos 8
+            ypos 5
+            xsize (w - 16)
+            ysize 6
+            background bg
+            padding (0, 0)
+            null
+        frame:
+            xpos 1
+            ypos 11
+            xsize (w - 2)
+            ysize (h - 22)
+            background bg
+            padding (0, 0)
+            null
+        frame:
+            xpos 8
+            ypos (h - 11)
+            xsize (w - 16)
+            ysize 6
+            background bg
+            padding (0, 0)
+            null
+        frame:
+            xpos 17
+            ypos (h - 5)
+            xsize (w - 34)
+            ysize 4
+            background bg
+            padding (0, 0)
+            null
+        transclude
+
+screen modlab_overlay():
+    zorder 900
+    style_prefix "modlab"
+
+    $ _s = modlab.ui_state()
+    $ _settings = modlab.safe_settings()
+    $ _sw = config.screen_width
+    $ _sh = config.screen_height
+    $ _pw = int(_sw * 0.96)
+    $ _ph = int(_sh * 0.94)
+    $ _scale = max(0.9, min(1.1, min(_sw / 720.0, _sh / 1280.0))) if _sh > _sw else max(0.8, min(1.35, min(_sw / 1280.0, _sh / 720.0)))
+    $ _fs = int(25 * _scale)
+    $ _fs_small = int(20 * _scale)
+    $ _fs_title = int(32 * _scale)
+    # Values stay the same size as their label: readable, never hero-sized.
+    $ _fs_value = _fs
+    $ _btn_h = int(52 * _scale)
+    $ _row_pad = (int(22 * _scale), int(15 * _scale))
+    $ _narrow = _pw < 900
+    $ _fs_tab = _fs_small if _narrow else _fs
+    $ _list_h = max(140, _ph - (int(712 * _scale) if _narrow else int(512 * _scale)))
+
+    key "alt_K_m" action Function(modlab._ui, "toggle_panel")
+
+    if not _s["open"] and _settings.get("walkthrough", True):
+        timer 0.3 repeat True action Function(modlab._ui, "wt_tick")
+
+    if _settings.get("show_button", True):
+        textbutton "MODLAB":
+            align (0.0, 0.0)
+            text_size _fs_small
+            action Function(modlab._ui, "toggle_panel")
+    elif modlab.recovery_hotspot_active(_settings):
+        # Invisible recovery zone: tap the corner where the button was.
+        button:
+            style "modlab_hotspot"
+            align (0.0, 0.0)
+            xysize modlab.recovery_hotspot_size(_sw, _sh)
+            action Function(modlab._ui, "toggle_panel")
+            null
+
+    if not _s["open"] and _settings.get("show_watch", True) and modlab.safe_watch_paths():
+        $ _ww = int(min(_sw * 0.62, max(190, max([len(_w["path"] + _w["display"]) for _w in modlab.watch_entries()] or [10]) * _fs_small * 0.58 + 48)))
+        frame:
+            align (1.0, 0.0)
+            xsize _ww
+            background "#00000000"
+            padding (0, 0)
+            use modlab_glass(8, "#171233e0", "#8b7cf077", (15, 5)):
+                vbox:
+                    spacing 4
+                    for _w in modlab.watch_entries():
+                        text (_w["path"] + ": " + _w["display"]) size _fs_small color "#b7aede" substitute False
+
+    if not _s["open"]:
+        $ _wt_inline = modlab.walkthrough_inline()
+        if _wt_inline:
+            for _wt_ann, _wt_effects, _wt_x, _wt_y, _wt_w, _wt_h in _wt_inline:
+                $ _wt_right = (_wt_x + _wt_w) < (_sw * 0.70)
+                frame:
+                    xanchor (0.0 if _wt_right else 1.0)
+                    xpos (int(_wt_x + _wt_w + 14) if _wt_right else int(_wt_x - 14))
+                    yanchor 0.5
+                    ypos int(_wt_y + _wt_h / 2)
+                    background "#171233e6"
+                    padding (12, 7)
+                    text (chr(91) + _wt_ann + chr(93)) size _fs_small color modlab.wt_color(_wt_effects) substitute False
+        else:
+            $ _wt_lines = modlab.walkthrough_lines()
+            if _wt_lines:
+                $ _wt_dense = len(_wt_lines) > 6
+                $ _wt_fs = _fs_small if _wt_dense else _fs
+                $ _wt_ann_fs = int(_fs_small * 0.88) if _wt_dense else _fs_small
+                $ _wt_w = int(_sw * (0.90 if _sh > _sw else 0.46))
+                frame:
+                    align (0.0, 1.0)
+                    xoffset 18
+                    yoffset -18
+                    xsize _wt_w
+                    background "#00000000"
+                    padding (0, 0)
+                    use modlab_glass(10, "#171233e6", "#8b7cf088", (17, 5)):
+                            vbox:
+                                spacing (5 if _wt_dense else 8)
+                                hbox:
+                                    spacing 10
+                                    frame:
+                                        yalign 0.5
+                                        background "#ff8fc7"
+                                        padding (2, 2)
+                                        frame:
+                                            background "#171233"
+                                            padding (2, 2)
+                                            frame:
+                                                background "#2ef2a0"
+                                                padding (0, 0)
+                                                xsize 6
+                                                ysize 6
+                                                null
+                                    text "Walkthrough" size _fs_small color "#f5f2ff"
+                                    text (str(len(_wt_lines)) + " choices") size _fs_small color "#a99fd6" substitute False
+                                hbox:
+                                    spacing 0
+                                    frame:
+                                        xsize int(_wt_w * 0.40)
+                                        background "#a78bfacc"
+                                        padding (0, 0)
+                                        ysize 3
+                                        null
+                                    frame:
+                                        xsize int(_wt_w * 0.32)
+                                        background "#2ef2a0cc"
+                                        padding (0, 0)
+                                        ysize 3
+                                        null
+                                    frame:
+                                        xsize int(_wt_w * 0.20)
+                                        background "#ff8fc7cc"
+                                        padding (0, 0)
+                                        ysize 3
+                                        null
+                                for _wt_pos, (_wt_text, _wt_ann, _wt_index, _wt_effects) in enumerate(_wt_lines):
+                                    hbox:
+                                        spacing 12
+                                        text (str(_wt_pos + 1) + ".") size _wt_ann_fs color "#a99fd6" xsize int(34 * _scale) text_align 1.0 substitute False
+                                        text _wt_text size _wt_fs color "#f5f2ff" xsize int(_wt_w * 0.42) substitute False
+                                        text (chr(91) + _wt_ann + chr(93)) size _wt_ann_fs color modlab.wt_color(_wt_effects) xsize int(_wt_w * 0.48) yalign 0.5 substitute False
+
+    if _s["open"]:
+        frame:
+            modal True
+            align (0.5, 0.5)
+            xsize _pw
+            ysize _ph
+            background "#00000000"
+            padding (0, 0)
+            use modlab_glass(14, "#191238d9", "#8b7cf088", (41, 16)):
+                vbox:
+                    spacing int(17 * _scale)
+                    vbox:
+                        xalign 0.5
+                        spacing 3
+                        frame:
+                            xalign 0.5
+                            xsize int(76 * _scale)
+                            ysize 5
+                            background "#a78bfa99"
+                            padding (0, 0)
+                            null
+                        frame:
+                            xalign 0.5
+                            xsize int(54 * _scale)
+                            ysize 4
+                            background "#2ef2a080"
+                            padding (0, 0)
+                            null
+                        frame:
+                            xalign 0.5
+                            xsize int(34 * _scale)
+                            ysize 3
+                            background "#ff8fc780"
+                            padding (0, 0)
+                            null
+                    hbox:
+                        spacing 14
+                        frame:
+                            yalign 0.5
+                            background "#ff8fc7"
+                            padding (3, 3)
+                            frame:
+                                background "#171233"
+                                padding (3, 3)
+                                frame:
+                                    background "#2ef2a0"
+                                    padding (0, 0)
+                                    xsize 8
+                                    ysize 8
+                                    null
+                        text "ModLab" size _fs_title color "#f5f2ff" outlines [(1, "#8b7cf066", 0, 0)] yalign 0.5
+                        text ("Universal  ·  v" + modlab.VERSION) size _fs_small color "#b7aede" yalign 0.5 substitute False
+                        null width int(_pw * (0.06 if _narrow else 0.50))
+                        textbutton "Close":
+                            style "modlab_ghost"
+                            text_size _fs_small
+                            text_color "#cdc4ee"
+                            yminimum _btn_h
+                            action Function(modlab._ui, "close_panel")
+                    hbox:
+                        spacing 0
+                        frame:
+                            xsize int(_pw * 0.38)
+                            background "#a78bfacc"
+                            padding (0, 0)
+                            ysize 3
+                            null
+                        frame:
+                            xsize int(_pw * 0.30)
+                            background "#2ef2a0cc"
+                            padding (0, 0)
+                            ysize 3
+                            null
+                        frame:
+                            xsize int(_pw * 0.22)
+                            background "#ff8fc7cc"
+                            padding (0, 0)
+                            ysize 3
+                            null
+                    $ _tabs = [("vars", "Variables"), ("watch", "Watch"), ("labels", "Labels"), ("history", "History"), ("persistent", "Persistent"), ("config", "Config")]
+                    if _narrow:
+                        hbox:
+                            spacing 8
+                            for _tab, _label in _tabs[:3]:
+                                vbox:
+                                    spacing 0
+                                    use modlab_pill(int((_pw - 88) / 3), _btn_h, ("#45338ab3" if _s["tab"] == _tab else "#241b4d66"), ("#2ef2a0cc" if _s["tab"] == _tab else "#8b7cf055")):
+                                        textbutton modlab.escape_text(_label):
+                                            style "modlab_tab"
+                                            xsize int((_pw - 88) / 3)
+                                            text_xalign 0.5
+                                            text_size _fs_tab
+                                            text_color ("#f5f2ff" if _s["tab"] == _tab else "#b7aede")
+                                            selected (_s["tab"] == _tab)
+                                            yminimum _btn_h
+                                            action Function(modlab._ui, "set_tab", _tab)
+                                    frame:
+                                        xsize int((_pw - 88) / 3)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#00000000")
+                                        padding (0, 0)
+                                        ysize 3
+                                        null
+                        hbox:
+                            spacing 8
+                            for _tab, _label in _tabs[3:]:
+                                vbox:
+                                    spacing 0
+                                    use modlab_pill(int((_pw - 88) / 3), _btn_h, ("#45338ab3" if _s["tab"] == _tab else "#241b4d66"), ("#2ef2a0cc" if _s["tab"] == _tab else "#8b7cf055")):
+                                        textbutton modlab.escape_text(_label):
+                                            style "modlab_tab"
+                                            xsize int((_pw - 88) / 3)
+                                            text_xalign 0.5
+                                            text_size _fs_tab
+                                            text_color ("#f5f2ff" if _s["tab"] == _tab else "#b7aede")
+                                            selected (_s["tab"] == _tab)
+                                            yminimum _btn_h
+                                            action Function(modlab._ui, "set_tab", _tab)
+                                    frame:
+                                        xsize int((_pw - 88) / 3)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#00000000")
+                                        padding (0, 0)
+                                        ysize 3
+                                        null
+                    else:
+                        hbox:
+                            spacing 10
+                            for _tab, _label in _tabs:
+                                vbox:
+                                    spacing 0
+                                    use modlab_pill(int((_pw - 122) / 6), _btn_h, ("#45338ab3" if _s["tab"] == _tab else "#241b4d66"), ("#2ef2a0cc" if _s["tab"] == _tab else "#8b7cf055")):
+                                        textbutton modlab.escape_text(_label):
+                                            style "modlab_tab"
+                                            xsize int((_pw - 122) / 6)
+                                            text_xalign 0.5
+                                            text_size _fs_tab
+                                            text_color ("#f5f2ff" if _s["tab"] == _tab else "#b7aede")
+                                            selected (_s["tab"] == _tab)
+                                            yminimum _btn_h
+                                            action Function(modlab._ui, "set_tab", _tab)
+                                    frame:
+                                        xsize int((_pw - 122) / 6)
+                                        background ("#2ef2a0" if _s["tab"] == _tab else "#00000000")
+                                        padding (0, 0)
+                                        ysize 3
+                                        null
+                    use modlab_glass(5, "#100c2ae6", "#8b7cf077", (17, 3)):
+                        hbox:
+                            spacing 14
+                            text "Search" size _fs_small color "#c4a6ff" yalign 0.5
+                            if _s["search_editing"]:
+                                input value VariableInputValue("_modlab_search") color "#f5f2ff" size _fs xminimum int(_pw * 0.38)
+                                textbutton "Done" style "modlab_ghost" text_size _fs_small text_color "#cdc4ee" yminimum _btn_h action Function(modlab._ui, "blur_search")
+                            else:
+                                textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") style "modlab_ghost" text_size _fs text_color "#cdc4ee" yminimum _btn_h action Function(modlab._ui, "focus_search")
+                            textbutton "clear" style "modlab_ghost" text_size _fs_small text_color "#b7aede" yminimum _btn_h action Function(modlab._ui, "clear_search")
+
+                    if _s["tab"] == "vars":
+                        $ _entries = modlab.safe_visible_entries(_s["search"], _s["group"])
+                        $ _watch_paths = modlab.safe_watch_paths()
+                        if _narrow:
+                            hbox:
+                                spacing 6
+                                for _g in modlab.GROUPS[:4]:
+                                    use modlab_pill(int((_pw - 90) / 4), _btn_h, ("#17453ad9" if _s["group"] == _g else "#241b4d66"), ("#2ef2a0cc" if _s["group"] == _g else "#8b7cf055")):
+                                        textbutton modlab.escape_text(_g):
+                                            style "modlab_chip"
+                                            xsize int((_pw - 90) / 4)
+                                            text_xalign 0.5
+                                            text_size int(_fs_small * 0.92)
+                                            text_color ("#2ef2a0" if _s["group"] == _g else "#cdc4ee")
+                                            selected (_s["group"] == _g)
+                                            yminimum _btn_h
+                                            action Function(modlab._ui, "set_group", _g)
+                            hbox:
+                                spacing 6
+                                for _g in modlab.GROUPS[4:]:
+                                    use modlab_pill(int((_pw - 90) / 4), _btn_h, ("#17453ad9" if _s["group"] == _g else "#241b4d66"), ("#2ef2a0cc" if _s["group"] == _g else "#8b7cf055")):
+                                        textbutton modlab.escape_text(_g):
+                                            style "modlab_chip"
+                                            xsize int((_pw - 90) / 4)
+                                            text_xalign 0.5
+                                            text_size int(_fs_small * 0.92)
+                                            text_color ("#2ef2a0" if _s["group"] == _g else "#cdc4ee")
+                                            selected (_s["group"] == _g)
+                                            yminimum _btn_h
+                                            action Function(modlab._ui, "set_group", _g)
+                        else:
+                            hbox:
+                                spacing 6
+                                for _g in modlab.GROUPS:
+                                    use modlab_pill(int((_pw - 120) / 8), _btn_h, ("#17453ad9" if _s["group"] == _g else "#241b4d66"), ("#2ef2a0cc" if _s["group"] == _g else "#8b7cf055")):
+                                        textbutton modlab.escape_text(_g):
+                                            style "modlab_chip"
+                                            xsize int((_pw - 120) / 8)
+                                            text_xalign 0.5
+                                            text_size int(_fs_small * 0.92)
+                                            text_color ("#2ef2a0" if _s["group"] == _g else "#cdc4ee")
+                                            selected (_s["group"] == _g)
+                                            yminimum _btn_h
+                                            action Function(modlab._ui, "set_group", _g)
+                        text (str(len(_entries)) + " variables (showing up to 100, refine the search) - mode " + str(_settings.get("mode")) + " - current label: " + str(modlab.get_current_label())) size _fs_small color "#b7aede" substitute False
+                        if _s["editing"]:
+                            hbox:
+                                spacing 10
+                                text ("Edit " + _s["editing_label"] + ":") size _fs color "#f5f2ff" substitute False
+                                if _s["edit_input"]:
+                                    input value VariableInputValue("_modlab_edit_text") color "#f5f2ff" size _fs xminimum int(_pw * 0.28)
+                                    textbutton "Hide keyboard" text_size _fs_small action Function(modlab._ui, "toggle_edit_input")
+                                else:
+                                    textbutton modlab.escape_text(_s["edit_text"] if _s["edit_text"] else "tap to edit") text_size _fs action Function(modlab._ui, "toggle_edit_input")
+                                textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
+                                textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
+                        side "c r":
+                            xsize (_pw - 48)
+                            ysize _list_h
+                            viewport id "modlab_vars":
+                                xsize (_pw - 92)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 12
+                                    for _ei, _e in enumerate(_entries[:100]):
+                                        $ _dsize = _fs_value if _e["type"] in ("int", "float", "bool", "str") else _fs_small
+                                        use modlab_glass(7, ("#2c206099" if _ei % 2 == 0 else "#38204f99"), "#8b7cf055", (int(22 * _scale) - 1, int(15 * _scale) - 7)):
+                                                vbox:
+                                                    spacing 4
+                                                    hbox:
+                                                        spacing 14
+                                                        text modlab.escape_text(_e["path"]) size _fs color "#f5f2ff" xsize int(_pw * (0.25 if _narrow else 0.24)) yalign 0.5
+                                                        frame:
+                                                            background "#0d0a24cc"
+                                                            padding (12, 7)
+                                                            xsize int(_pw * (0.16 if _narrow else 0.13))
+                                                            text _e.get("display", "") size _dsize color "#ffb3d9" outlines [(1, "#ff8fc755", 0, 0)] xfill True xalign 0.5 text_align 0.5 substitute False
+                                                        if not _narrow:
+                                                            frame:
+                                                                background "#00000000"
+                                                                padding (4, 6)
+                                                                xsize int(_pw * 0.12)
+                                                                text modlab.escape_text(_e["group"]) size _fs_small color "#b7aede" xfill True text_align 0.0
+                                                        if _e.get("expandable"):
+                                                            textbutton ("collapse" if modlab.is_expanded(_e["path"]) else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _e["path"])
+                                                        if _e["type"] in ("int", "float"):
+                                                            if not _narrow:
+                                                                textbutton "-10" text_size _fs_small action Function(modlab._ui, "add", _e["path"], -10)
+                                                            textbutton "-1" text_size _fs_small action Function(modlab._ui, "add", _e["path"], -1)
+                                                            text "|" size _fs_small color "#45338a66" yalign 0.5
+                                                            textbutton "+1" text_size _fs_small action Function(modlab._ui, "add", _e["path"], 1)
+                                                            if not _narrow:
+                                                                textbutton "+10" text_size _fs_small action Function(modlab._ui, "add", _e["path"], 10)
+                                                            textbutton "edit" text_size _fs_small text_color "#cdc4ee" action Function(modlab._ui, "begin_edit", _e["path"])
+                                                        elif _e["type"] == "bool":
+                                                            textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _e["path"])
+                                                        elif _e["type"] == "str":
+                                                            textbutton "edit" text_size _fs_small text_color "#cdc4ee" action Function(modlab._ui, "begin_edit", _e["path"])
+                                                        elif not _e.get("expandable"):
+                                                            text "read-only" size _fs_small color "#b7aede"
+                                                        textbutton ("unpin" if _e["path"] in _watch_paths else "pin") text_size _fs_small text_color "#cdc4ee" action Function(modlab._ui, "toggle_watch", _e["path"])
+                                                    if _e.get("expandable"):
+                                                        for _n in modlab.safe_nested_rows(_e["path"]):
+                                                            $ _nsize = _fs_value if _n["type"] in ("int", "float", "bool", "str") else _fs_small
+                                                            hbox:
+                                                                spacing 10
+                                                                text modlab.escape_text("    " * _n["depth"] + _n["label"]) size _fs color "#e6e0ff" xsize int(_pw * (0.25 if _narrow else 0.24)) yalign 0.5 substitute False
+                                                                frame:
+                                                                    background "#0d0a24cc"
+                                                                    padding (12, 7)
+                                                                    xsize int(_pw * (0.16 if _narrow else 0.13))
+                                                                    text _n["display"] size _nsize color "#ffb3d9" outlines [(1, "#ff8fc755", 0, 0)] xfill True xalign 0.5 text_align 0.5 substitute False
+                                                                if _n.get("note"):
+                                                                    text _n["note"] size _fs_small color "#b7aede" substitute False
+                                                                if _n.get("expandable"):
+                                                                    textbutton ("collapse" if _n.get("expanded") else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _n["npath"])
+                                                                if _n.get("editable") and _n["type"] in ("int", "float"):
+                                                                    textbutton "-1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], -1)
+                                                                    text "|" size _fs_small color "#45338a66" yalign 0.5
+                                                                    textbutton "+1" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 1)
+                                                                    if not _narrow:
+                                                                        textbutton "+10" text_size _fs_small action Function(modlab._ui, "add", _n["npath"], 10)
+                                                                    textbutton "edit" text_size _fs_small text_color "#cdc4ee" action Function(modlab._ui, "begin_edit", _n["npath"])
+                                                                elif _n.get("editable") and _n["type"] == "bool":
+                                                                    textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _n["npath"])
+                                                                elif _n.get("editable") and _n["type"] == "str":
+                                                                    textbutton "edit" text_size _fs_small text_color "#cdc4ee" action Function(modlab._ui, "begin_edit", _n["npath"])
+                            vbar style "modlab_vbar" value YScrollValue("modlab_vars")
+
+                    elif _s["tab"] == "watch":
+                        text "Pinned variables show in the corner of the screen during the game." size _fs_small color "#b7aede"
+                        side "c r":
+                            xsize (_pw - 48)
+                            ysize _list_h
+                            viewport id "modlab_watch":
+                                xsize (_pw - 92)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 12
+                                    for _wi, _w in enumerate(modlab.watch_entries()):
+                                        use modlab_glass(7, ("#2c206099" if _wi % 2 == 0 else "#38204f99"), "#8b7cf055", (int(22 * _scale) - 1, int(15 * _scale) - 7)):
+                                                hbox:
+                                                    spacing 12
+                                                    text modlab.escape_text(_w["path"]) size _fs color "#f5f2ff" xsize int(_pw * 0.34) yalign 0.5
+                                                    frame:
+                                                        background "#0d0a24cc"
+                                                        padding (12, 7)
+                                                        xsize int(_pw * 0.22)
+                                                        text _w["display"] size _fs_value color "#ffb3d9" outlines [(1, "#ff8fc755", 0, 0)] xfill True xalign 0.5 text_align 0.5 substitute False
+                                                    textbutton "remove" text_size _fs_small action Function(modlab._ui, "toggle_watch", _w["path"])
+                                        if not modlab.safe_watch_paths():
+                                            text "Nothing pinned yet. Use the pin button in the Variables tab." size _fs color "#b7aede"
+                            vbar style "modlab_vbar" value YScrollValue("modlab_watch")
+
+                    elif _s["tab"] == "labels":
+                        $ _labels = modlab.safe_visible_labels(_s["search"])
+                        text (str(len(_labels)) + " labels - current: " + str(modlab.get_current_label()) + " - jumping backs up first") size _fs_small color "#b7aede" substitute False
+                        side "c r":
+                            xsize (_pw - 48)
+                            ysize _list_h
+                            viewport id "modlab_labels":
+                                xsize (_pw - 92)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 6
+                                    for _l in _labels:
+                                        use modlab_glass(6, "#2c206099", "#8b7cf055", (16, 2)):
+                                            hbox:
+                                                spacing 12
+                                                text modlab.escape_text(_l) size _fs color "#f5f2ff" xminimum int(_pw * 0.55)
+                                                textbutton "jump" text_size _fs_small action Function(modlab._ui, "ask_jump", _l)
+                            vbar style "modlab_vbar" value YScrollValue("modlab_labels")
+
+                    elif _s["tab"] == "history":
+                        $ _lines = modlab.history_lines()
+                        text (str(len(_lines)) + " edits recorded (kept between sessions)") size _fs_small color "#b7aede" substitute False
+                        side "c r":
+                            xsize (_pw - 48)
+                            ysize _list_h
+                            viewport id "modlab_history":
+                                xsize (_pw - 92)
+                                mousewheel True
+                                draggable True
+                                vbox:
+                                    spacing 6
+                                    for _line in _lines:
+                                        text _line size _fs color "#f5f2ff" substitute False
+                                    if not _lines:
+                                        text "No edits yet." size _fs color "#b7aede"
+                            vbar style "modlab_vbar" value YScrollValue("modlab_history")
+                        hbox:
+                            spacing 14
+                            textbutton "Undo last" text_size _fs action Function(modlab._ui, "undo")
+                            textbutton "Clear history" text_size _fs action Function(modlab._ui, "clear_history")
+
+                    elif _s["tab"] == "persistent":
+                        if _settings.get("mode") != "lab":
+                            text "Persistent editing is Lab mode only. Switch mode in Config." size _fs color "#f5f2ff"
+                        else:
+                            text "WARNING: persistent data affects ALL saves and never rolls back. Primitives only; internal fields are hidden." size _fs_small color "#ffab91" substitute False
+                            if _s["editing"]:
+                                hbox:
+                                    spacing 10
+                                    text ("Edit " + _s["editing_label"] + ":") size _fs color "#f5f2ff" substitute False
+                                    if _s["edit_input"]:
+                                        input value VariableInputValue("_modlab_edit_text") color "#f5f2ff" size _fs xminimum int(_pw * 0.28)
+                                        textbutton "Hide keyboard" text_size _fs_small action Function(modlab._ui, "toggle_edit_input")
+                                    else:
+                                        textbutton modlab.escape_text(_s["edit_text"] if _s["edit_text"] else "tap to edit") text_size _fs action Function(modlab._ui, "toggle_edit_input")
+                                    textbutton "Save" text_size _fs action Function(modlab._ui, "save_edit")
+                                    textbutton "Cancel" text_size _fs action Function(modlab._ui, "cancel_edit")
+                            side "c r":
+                                xsize (_pw - 48)
+                                ysize _list_h
+                                viewport id "modlab_persistent":
+                                    xsize (_pw - 92)
+                                    mousewheel True
+                                    draggable True
+                                    vbox:
+                                        spacing 12
+                                        for _pi, _p in enumerate(modlab.safe_persistent_entries(_s["search"])):
+                                            $ _psize = _fs_value if _p["type"] in ("int", "float", "bool", "str") else _fs_small
+                                            use modlab_glass(7, ("#2c206099" if _pi % 2 == 0 else "#38204f99"), "#8b7cf055", (int(22 * _scale) - 1, int(15 * _scale) - 7)):
+                                                    hbox:
+                                                        spacing 10
+                                                        text modlab.escape_text(_p["name"]) size _fs color "#f5f2ff" xsize int(_pw * (0.25 if _narrow else 0.24)) yalign 0.5
+                                                        frame:
+                                                            background "#0d0a24cc"
+                                                            padding (12, 7)
+                                                            xsize int(_pw * (0.16 if _narrow else 0.13))
+                                                            text _p["display"] size _psize color "#ffb3d9" outlines [(1, "#ff8fc755", 0, 0)] xfill True xalign 0.5 text_align 0.5 substitute False
+                                                        if _p["editable"] and _p["type"] in ("int", "float"):
+                                                            textbutton "-1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], -1)
+                                                            text "|" size _fs_small color "#45338a66" yalign 0.5
+                                                            textbutton "+1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 1)
+                                                            textbutton "+10" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 10)
+                                                            textbutton "edit" text_size _fs_small text_color "#cdc4ee" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                                        elif _p["editable"] and _p["type"] == "bool":
+                                                            textbutton "toggle" text_size _fs_small action Function(modlab._ui, "ask_persistent_toggle", _p["name"])
+                                                        elif _p["editable"] and _p["type"] == "str":
+                                                            textbutton "edit" text_size _fs_small text_color "#cdc4ee" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                                        else:
+                                                            text "read-only" size _fs_small color "#b7aede"
+                                            if not modlab.safe_persistent_entries(_s["search"]):
+                                                text "No persistent variables found." size _fs color "#b7aede"
+                                vbar style "modlab_vbar" value YScrollValue("modlab_persistent")
+
+                    elif _s["tab"] == "config":
+                        side "c r":
+                            viewport id "modlab_config":
+                                mousewheel True
+                                draggable True
+                                ysize _list_h + int(120 * _scale)
+                                xsize _pw - int(110 * _scale)
+                                vbox:
+                                    spacing int(8 * _scale)
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton modlab.escape_text(modlab.yes_no_label("Show MODLAB button: ", _settings.get("show_button"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "show_button")
+                                    text "Button hidden? Tap the top-left corner (where the button was) or press Alt+M to reopen ModLab." size _fs_small color "#b7aede"
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton modlab.escape_text(modlab.yes_no_label("Watch in screen corner: ", _settings.get("show_watch"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "show_watch")
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton modlab.escape_text(modlab.yes_no_label("Auto-backup before first edit: ", _settings.get("auto_backup"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "auto_backup")
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton modlab.escape_text(modlab.yes_no_label("Walkthrough annotations: ", _settings.get("walkthrough"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "walkthrough")
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton modlab.escape_text(modlab.wt_mode_label()) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "set_setting", "walkthrough_mode", "corner" if _settings.get("walkthrough_mode") == "inline" else "inline")
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton modlab.escape_text(modlab.mode_label()) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "set_setting", "mode", "player" if _settings.get("mode") == "lab" else "lab")
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton "Back up save now" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "make_backup")
+                                    use modlab_glass(6, "#2e236680", "#8b7cf044", (0, 0)):
+                                        textbutton "Export diagnostic (JSON)" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "export_diagnostic")
+                                    text "No network, no embedded fonts. Settings and history live in the game save folder (modlab.json)." size _fs_small color "#b7aede"
+                            vbar style "modlab_vbar" value YScrollValue("modlab_config")
+                    hbox:
+                        spacing 0
+                        frame:
+                            xsize int(_pw * 0.22)
+                            background "#ff8fc7cc"
+                            padding (0, 0)
+                            ysize 3
+                            null
+                        frame:
+                            xsize int(_pw * 0.30)
+                            background "#2ef2a0cc"
+                            padding (0, 0)
+                            ysize 3
+                            null
+                        frame:
+                            xsize int(_pw * 0.38)
+                            background "#a78bfacc"
+                            padding (0, 0)
+                            ysize 3
+                            null
+                    text ((_s["msg"] + "   ") if _s["msg"] else "") + "mode " + str(_settings.get("mode")) + " - label: " + str(modlab.get_current_label()) size _fs_small color ("#f5f2ff" if _s["msg"] else "#b7aede") substitute False
+
+    if _s["confirm"]:
+        frame:
+            modal True
+            align (0.5, 0.5)
+            xsize min(640, int(_sw * 0.9))
+            background "#00000000"
+            padding (0, 0)
+            use modlab_glass(12, "#1d1547f2", "#ff8fc788", (25, 11)):
+                vbox:
+                    spacing 16
+                    if _s["confirm"].get("action") == "persistent":
+                        text ("Set persistent." + _s["confirm"]["name"] + " from " + str(_s["confirm"]["old"]) + " to " + str(_s["confirm"]["new"]) + "?") size _fs color "#f5f2ff" substitute False
+                        text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup is made first.") size _fs_small color "#ffab91" substitute False
+                        hbox:
+                            spacing 16
+                            textbutton ("Yes, continue" if _s["confirm"]["step"] == 1 else "Yes, apply") xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_yes")
+                            textbutton "No" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_no")
+                    else:
+                        text ("Jump to label " + _s["confirm"]["label"] + "?") size _fs color "#f5f2ff" substitute False
+                        text "A save backup is made first. The story continues from that label." size _fs_small color "#cdc4ee"
+                        hbox:
+                            spacing 16
+                            textbutton "Yes, jump" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_yes")
+                            textbutton "No" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_no")
+
+style modlab_button_text:
+    color "#e9e4ff"
+    hover_color "#ffffff"
+    selected_color "#2ef2a0"
+    insensitive_color "#6f639e"
+
+style modlab_button:
+    background "#2e2366b3"
+    hover_background "#45338ab3"
+    selected_background "#17453ad9"
+    insensitive_background "#1d154799"
+    padding (14, 11)
+
+style modlab_tab_text:
+    color "#b7aede"
+    hover_color "#ffffff"
+    selected_color "#ffffff"
+
+style modlab_tab:
+    background "#00000000"
+    hover_background "#00000000"
+    selected_background "#00000000"
+    padding (14, 11)
+
+style modlab_chip_text:
+    color "#cdc4ee"
+    hover_color "#ffffff"
+    selected_color "#2ef2a0"
+
+style modlab_chip:
+    background "#00000000"
+    hover_background "#00000000"
+    selected_background "#00000000"
+    padding (6, 10)
+
+style modlab_ghost_text:
+    color "#cdc4ee"
+    hover_color "#ffffff"
+    selected_color "#2ef2a0"
+
+style modlab_ghost:
+    background "#00000000"
+    hover_background "#45338a66"
+    selected_background "#17453a99"
+    padding (14, 11)
+
+style modlab_vbar:
+    xsize 10
+    base_bar Solid("#241b4d66")
+    thumb Solid("#8b7cf0cc")
+    unscrollable "hide"
+
+# Invisible recovery hotspot (button hidden): no idle background, only a
+# faint tint on desktop hover so it can be found with a mouse.
+style modlab_hotspot:
+    background "#00000000"
+    hover_background "#2ef2a033"
+    selected_background "#00000000"
+    insensitive_background "#00000000"
+    padding (0, 0)

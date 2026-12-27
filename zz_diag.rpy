@@ -183,7 +183,7 @@ init -999 python in diaglab:
                 __import__("renpy.display.screen",
                            fromlist=["screen"]).screens.keys()), []),
             # Empty can mean "registry not visible in this environment"
-            # (seen on Ren'Py 8.5/JoiPlay), not "game has no screens".
+            # in some environments, not "game has no screens".
             "store_vars": _store_vars(),
             "persistent_vars": _persistent_vars(),
             "menus": _menus(),
