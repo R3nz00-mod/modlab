@@ -3,6 +3,12 @@
 All notable changes to ModLab Universal. Back up your saves, and
 never overwrite a good save while testing.
 
+## 0.9.1 logo update
+- Official ModLab logo embedded in the panel header of both the
+  Standard and Support editions. Still one `.rpy` file: optimized
+  transparent PNG in base64, decoded once, text fallback if decoding
+  fails, no network and no external asset.
+
 ## 0.9.1 Support Edition — stable, same version
 - Separate stable edition in `support-edition/`, same cheat panel and
   version number as the Standard Edition, focused on when something

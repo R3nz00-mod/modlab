@@ -6,7 +6,7 @@
 
 **A universal in-game cheat panel for Ren'Py games.**
 
-One open `.rpy` file. No network, no embedded fonts, no assets.
+One open `.rpy` file. No network, no embedded fonts, no external assets.
 
 ![Version](https://img.shields.io/badge/version-0.9.1-2ef2a0?style=flat-square)
 ![Status](https://img.shields.io/badge/status-stable-2ef2a0?style=flat-square)
