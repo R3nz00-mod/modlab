@@ -3,6 +3,19 @@
 All notable changes to ModLab Universal. Testing phase: expect bugs,
 back up your saves, and never overwrite a good save while testing.
 
+## 0.5.1 — 2026-12-26
+- Diagnostic export now includes `walkthrough_debug`: toggle and panel
+  state, showing screens, whether the `choice` screen was found, the
+  current script node (type/file/line), AST items with effects, showing
+  items with caption/action type and index, computed lines, and the
+  exact silence reason as a code plus English text. Collected
+  read-only, without executing game code; walkthrough behavior is
+  unchanged.
+- Fixed the diagnostic screen list crashing with
+  `'<' not supported between instances of 'str' and 'NoneType'`:
+  registry keys are `(name, variant)` tuples and the variant may be
+  `None`, so names are stringified before sorting.
+
 ## 0.5.0 — 2026-12-26
 - Walkthrough overlay: read-only annotations of detectable choice
   effects, matched by AST item index so hidden choices cannot shift

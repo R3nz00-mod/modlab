@@ -26,7 +26,7 @@ instead of breaking the game.
 
 ## Current version
 
-- `zz_modlab.rpy` — **0.5.0** (walkthrough overlay + keyboard refocus; tested in Ren'Py games)
+- `zz_modlab.rpy` — **0.5.1** (walkthrough overlay + keyboard refocus; tested in Ren'Py games)
 - `zz_diag.rpy` — **1.2** (universal diagnostic, read-only)
 
 ## What it does

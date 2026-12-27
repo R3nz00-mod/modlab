@@ -1,5 +1,5 @@
 # ModLab Universal - universal Ren'Py cheat (Laboratorio de Mods)
-# Stage 5: walkthrough overlay (read-only) + Android keyboard refocus.
+# Stage 5.1: walkthrough debug diagnostic (no behavior change).
 # Clean-room original code, no network, no embedded fonts.
 # Ren'Py 7 (Python 2) and 8 (Python 3) compatible: no f-strings.
 # Drop this file into a game's game/ folder. Button MODLAB or Alt+M.
@@ -49,7 +49,7 @@ init 999 python in modlab:
     _SET = _builtins.set
     _TUPLE = _builtins.tuple
 
-    VERSION = "0.5.0"
+    VERSION = "0.5.1"
 
     # State lives outside the store: never saved, never rolled back.
     _state = _sys.modules.get("_modlab_state")
@@ -1583,6 +1583,26 @@ init 999 python in modlab:
 
     # ---------- export diagnostic ----------
 
+    def _registered_screen_names(mapping):
+        # Screen registry keys are (name, variant) tuples and variant may
+        # be None; sorting them raw compares str with None and raises.
+        names = []
+        for key in mapping.keys():
+            try:
+                if isinstance(key, _TUPLE):
+                    name = str(key[0])
+                    variant = key[1] if len(key) > 1 else None
+                    if variant is not None:
+                        name = name + "|" + str(variant)
+                else:
+                    name = str(key)
+            except Exception:
+                continue
+            if name not in names:
+                names.append(name)
+        names.sort()
+        return names
+
     def export_diagnostic():
         data = {
             "modlab_version": VERSION,
@@ -1594,9 +1614,17 @@ init 999 python in modlab:
         }
         try:
             import renpy.display.screen as _scr
-            data["screens"] = sorted(_scr.screens.keys())
+            data["screens"] = _registered_screen_names(_scr.screens)
         except Exception as e:
             data["screens_error"] = str(e)
+        try:
+            data["walkthrough_debug"] = walkthrough_debug()
+        except Exception as e:
+            data["walkthrough_debug"] = {
+                "reason_code": "debug_exception",
+                "reason": "Walkthrough debug collection failed.",
+                "error": type(e).__name__ + ": " + str(e),
+            }
         try:
             for stmt in renpy.game.script.all_stmts:
                 if type(stmt).__name__ != "Menu":
@@ -1853,44 +1881,195 @@ init 999 python in modlab:
         _state.walk_cache[cache_key] = result
         return result
 
-    def walkthrough_lines():
-        """[(choice_text, annotation)] for the showing choice menu.
+    _WT_REASONS = {
+        "ok": "Annotations computed for the showing menu.",
+        "toggle_off": "Walkthrough toggle is off in Config.",
+        "choice_screen_not_showing": "No screen named 'choice' is "
+            "showing (custom choice screen, NVL menu, call screen, "
+            "or no menu open).",
+        "node_lookup_failed": "Current script node could not be "
+            "looked up from the context.",
+        "node_not_menu": "Current script node is not a Menu node.",
+        "items_unavailable": "The 'choice' screen has no readable "
+            "'items' variable (missing or not a list).",
+        "no_valid_item_index": "No showing item carries an integer "
+            "action.value index into the AST menu.",
+        "index_out_of_range": "Every item index falls outside the "
+            "AST menu items.",
+        "no_annotatable_effects": "Menu matched, but no choice has a "
+            "statically annotatable effect (jump/call/function or "
+            "no effect).",
+        "exception": "Walkthrough collection raised an exception.",
+    }
 
-        Read-only: any doubt at all returns [] and the game is untouched.
-        """
+    def _wt_safe_text(value, limit=120):
         try:
-            if not safe_settings().get("walkthrough", True):
-                return []
-            if ui_state()["open"]:
-                return []
+            if isinstance(value, _STRING_TYPES):
+                text = value
+            else:
+                text = repr(value)
+        except Exception:
+            return "<unrepr>"
+        if len(text) > limit:
+            text = text[:limit - 1] + "~"
+        return text
+
+    def _wt_showing_screens():
+        showing = {}
+        for layer in ("master", "screens", "overlay", "transient"):
+            try:
+                tags = _exports.get_showing_tags(layer)
+                showing[layer] = sorted(
+                    [str(t) for t in tags]) if tags else []
+            except Exception:
+                continue
+        return showing
+
+    def _wt_collect(build_debug):
+        """(lines, debug) for the showing choice menu, read-only.
+
+        lines is exactly what the overlay may show now (toggle and
+        panel gates applied). debug records every gate and the exact
+        silence reason; it is collected without executing game code,
+        and the underlying menu is inspected even while the panel is
+        open, because that is when the diagnostic is exported.
+        """
+        debug = {}
+        lines = []
+        reason = "ok"
+        try:
+            toggle = bool(safe_settings().get("walkthrough", True))
+            panel_open = bool(ui_state()["open"])
+            if build_debug:
+                debug["toggle_on"] = toggle
+                debug["panel_open"] = panel_open
+                debug["current_label"] = _wt_safe_text(
+                    get_current_label())
+                debug["showing_screens"] = _wt_showing_screens()
             screen = _exports.get_screen("choice")
+            if build_debug:
+                debug["choice_screen_found"] = screen is not None
+                debug["choice_screen_name"] = _wt_safe_text(
+                    getattr(screen, "screen_name", None)) \
+                    if screen is not None else None
+                scope = getattr(screen, "scope", None) \
+                    if screen is not None else None
+                debug["choice_scope_keys"] = sorted(
+                    [str(k) for k in scope.keys()]) \
+                    if isinstance(scope, _DICT) else None
             if screen is None:
-                return []
-            # context().current is the node NAME (tuple); look it up.
-            node = renpy.game.script.lookup(
-                renpy.game.context().current)
+                reason = "choice_screen_not_showing"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
+            current = None
+            node = None
+            try:
+                current = renpy.game.context().current
+            except Exception as e:
+                if build_debug:
+                    debug["context_error"] = type(e).__name__ \
+                        + ": " + str(e)
+            if build_debug:
+                debug["context_current"] = _wt_safe_text(current)
+                debug["context_current_type"] = type(current).__name__
+            try:
+                node = renpy.game.script.lookup(current)
+            except Exception as e:
+                if build_debug:
+                    debug["node_lookup_error"] = type(e).__name__ \
+                        + ": " + str(e)
+                reason = "node_lookup_failed"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
+            if build_debug:
+                debug["node_type"] = type(node).__name__ \
+                    if node is not None else None
+                debug["node_name"] = _wt_safe_text(
+                    getattr(node, "name", None))
+                debug["node_file"] = _wt_safe_text(
+                    getattr(node, "filename", None))
+                debug["node_line"] = getattr(node, "linenumber", None)
             if type(node).__name__ != "Menu":
-                return []
-            items = _exports.get_screen_variable("items", "choice")
-            if not isinstance(items, (_LIST, _TUPLE)):
-                return []
+                reason = "node_not_menu"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
             effects_by_index = _wt_node_effects(node)
-            lines = []
-            for item in items:
+            if build_debug:
+                ast_items = []
+                for pos, item in enumerate(
+                        getattr(node, "items", []) or []):
+                    try:
+                        ast_items.append({
+                            "index": pos,
+                            "choice": _wt_safe_text(item[0]),
+                            "condition": _wt_safe_text(
+                                item[1] if len(item) > 1 else None),
+                            "has_block": bool(
+                                len(item) > 2 and item[2]),
+                            "effects": effects_by_index[pos]
+                                if pos < len(effects_by_index) else [],
+                        })
+                    except Exception:
+                        ast_items.append({"index": pos,
+                                          "error": "unreadable"})
+                debug["ast_items"] = ast_items
+            items = None
+            try:
+                items = _exports.get_screen_variable("items", "choice")
+            except Exception as e:
+                if build_debug:
+                    debug["items_error"] = type(e).__name__ \
+                        + ": " + str(e)
+            if build_debug:
+                debug["items_type"] = type(items).__name__ \
+                    if items is not None else None
+                debug["items_count"] = len(items) \
+                    if isinstance(items, (_LIST, _TUPLE)) else None
+            if not isinstance(items, (_LIST, _TUPLE)):
+                reason = "items_unavailable"
+                return _wt_finish(lines, debug, reason, toggle,
+                                  panel_open, build_debug)
+            item_debug = []
+            valid_index = 0
+            in_range = 0
+            for pos, item in enumerate(items):
+                entry = {"position": pos}
                 try:
                     caption = item[0]
                     action = item[1] if len(item) > 1 else None
+                    index = getattr(action, "value", None) \
+                        if action is not None else None
+                    if build_debug:
+                        entry["caption"] = _wt_safe_text(caption)
+                        entry["caption_type"] = type(caption).__name__
+                        entry["action_type"] = type(action).__name__ \
+                            if action is not None else None
+                        entry["action_value"] = _wt_safe_text(index)
+                        entry["action_value_type"] = \
+                            type(index).__name__ \
+                            if index is not None else None
                     if action is None or not isinstance(
                             caption, _STRING_TYPES):
+                        entry["skip_reason"] = "caption_only"
+                        item_debug.append(entry)
                         continue  # caption, not a choice
-                    index = getattr(action, "value", None)
                     if not isinstance(index, _INT_TYPES) \
                             or isinstance(index, bool):
+                        entry["skip_reason"] = "index_not_int"
+                        item_debug.append(entry)
                         continue
+                    valid_index += 1
                     if index < 0 or index >= len(effects_by_index):
+                        entry["skip_reason"] = "index_out_of_range"
+                        item_debug.append(entry)
                         continue
+                    in_range += 1
                     effects = effects_by_index[index]
+                    if build_debug:
+                        entry["effects"] = effects
                     if not effects:
+                        entry["skip_reason"] = "no_annotatable_effects"
+                        item_debug.append(entry)
                         continue
                     text = caption
                     # Strip simple text tags for the reference label.
@@ -1899,11 +2078,69 @@ init 999 python in modlab:
                     if len(text) > 42:
                         text = text[:41] + "~"
                     lines.append((text, ", ".join(effects)))
-                except Exception:
+                    entry["skip_reason"] = None
+                    item_debug.append(entry)
+                except Exception as e:
+                    entry["skip_reason"] = "item_exception"
+                    entry["error"] = type(e).__name__ + ": " + str(e)
+                    item_debug.append(entry)
                     continue
-            return lines[:8]
+            if build_debug:
+                debug["items"] = item_debug
+            lines = lines[:8]
+            if lines:
+                reason = "ok"
+            elif valid_index == 0:
+                reason = "no_valid_item_index"
+            elif in_range == 0:
+                reason = "index_out_of_range"
+            else:
+                reason = "no_annotatable_effects"
+            return _wt_finish(lines, debug, reason, toggle,
+                              panel_open, build_debug)
+        except Exception as e:
+            if build_debug:
+                debug["error"] = type(e).__name__ + ": " + str(e)
+            return [], _wt_reason(debug, "exception", build_debug)
+
+    def _wt_reason(debug, reason, build_debug):
+        if build_debug:
+            debug["reason_code"] = reason
+            debug["reason"] = _WT_REASONS.get(reason, reason)
+        return debug
+
+    def _wt_finish(lines, debug, reason, toggle, panel_open,
+                   build_debug):
+        # Toggle off is the reported reason even when the underlying
+        # menu state was also collected for the diagnostic.
+        if not toggle:
+            reason = "toggle_off"
+        if build_debug:
+            debug["lines"] = [[text, note] for text, note in lines]
+            debug["lines_shown_now"] = len(lines) \
+                if toggle and not panel_open else 0
+            _wt_reason(debug, reason, build_debug)
+        shown = lines if toggle and not panel_open else []
+        return shown, debug
+
+    def walkthrough_lines():
+        """[(choice_text, annotation)] for the showing choice menu.
+
+        Read-only: any doubt at all returns [] and the game is untouched.
+        """
+        try:
+            return _wt_collect(False)[0]
         except Exception:
             return []
+
+    def walkthrough_debug():
+        """Full walkthrough state for the exported diagnostic."""
+        try:
+            return _wt_collect(True)[1]
+        except Exception as e:
+            return {"reason_code": "exception",
+                    "reason": _WT_REASONS["exception"],
+                    "error": type(e).__name__ + ": " + str(e)}
 
     def wt_tick():
         # Overlay screens are not re-evaluated when a menu opens, so a
