@@ -1,4 +1,4 @@
-# ModLab Universal 0.10.9 - Standard Edition (test build)
+# ModLab Universal 0.10.9 - Standard Edition (stable)
 # Copyright 2026 R3nz00-mod
 # Original project: ModLab Universal - https://github.com/R3nz00-mod/modlab
 # Licensed under the Apache License, Version 2.0. You may modify and

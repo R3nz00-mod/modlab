@@ -3,7 +3,7 @@
 All notable changes to ModLab Universal. Back up your saves, and
 never overwrite a good save while testing.
 
-## 0.10.9 — 2026-12-27 — Test build: Gallery replay POV/continue choices
+## 0.10.9 — 2026-12-27 — Stable release: Gallery replay POV/continue choices
 
 - Repository and author references updated to the new GitHub
   username: R3nz00-mod (https://github.com/R3nz00-mod/modlab).
@@ -15,6 +15,9 @@ never overwrite a good save while testing.
   and literal `renpy.jump("...")` / `renpy.call("...")` in Python,
   including local POV sublabels. Branching scenes may now scan up to
   128 labels.
+- Promoted to stable after on-device testing confirmed POV/continue
+  replay choices work. This is the current stable release; stable
+  does not mean risk-free, so back up saves first.
 - Safety is unchanged: only statically scanned literal targets are
   allowed during replay, with their referenced names preflighted into
   scope. Dynamic expression jumps and unscanned labels still stop at
@@ -59,7 +62,7 @@ never overwrite a good save while testing.
   readout and timers are removed, so finger drag-scroll works exactly
   as before. Nested rows use the same tap buttons and multiplier.
 - Gallery is unchanged from 0.10.7.
-- This is the current stable release. It consolidates the 0.10 line:
+- This consolidated the 0.10 line:
   Gallery unlocker with native-gallery priority and ModLab fallback
   gallery/replay, hub navigation with dedicated section screens, and
   search beside the section title. Stable does not mean risk-free:

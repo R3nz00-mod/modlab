@@ -7,9 +7,9 @@
 > main version, and back up your saves before trying any of them.
 >
 > The stable release is `zz_modlab.rpy` in the repository root
-> (0.10.8). Use that one unless you specifically want an old build.
+> (0.10.9). Use that one unless you specifically want an old build.
 >
-> The previous stable release, 0.9.1, remains available in the
+> The previous stable releases, 0.10.8 and 0.9.1, remain available in the
 > repository releases in both Standard and Support editions.
 
 Each folder contains the `zz_modlab.rpy` of that version (plus the

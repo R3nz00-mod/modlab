@@ -4,7 +4,7 @@
 > Stable does not mean risk-free. Back up saves before editing,
 > updating, removing or troubleshooting. Test on a disposable save.
 
-## Two stable 0.10.8 editions
+## Two stable 0.10.9 editions
 
 | Edition | File | Use it when |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | Support Edition | `support-edition/zz_modlab.rpy` | Something went wrong and you want help, including from an AI |
 
 Both are stable and have the same version number and cheat panel.
-Both 0.10.8 releases also include the standalone `zz_diag.rpy`
+Both 0.10.9 releases also include the standalone `zz_diag.rpy`
 diagnostic.
 The Support Edition only adds support tools: recent ModLab actions,
 captured ModLab errors with a short error code, and a sanitized
@@ -63,7 +63,7 @@ so it shows its own fallback gallery instead. Unknown unlock
 functions are never called, and paid/deluxe entries are excluded.
 
 ### A gallery scene will not play, or stops early
-Fallback replay is experimental. A scene can be unavailable, stop
+Fallback replay is experimental. POV/continue choices that jump or call statically scanned sibling scene labels are followed; dynamic or unscanned targets still stop safely. A scene can be unavailable, stop
 at its boundary, or fail safely back to the Gallery. Back up saves
 and persistent data before replaying; replay can write persistent
 data the same way the game's own replay would.
