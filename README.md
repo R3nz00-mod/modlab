@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/modlab-logo-transparent.svg" alt="ModLab Universal logo" width="620">
+<img src="assets/modlab-logo-transparent.png" alt="ModLab Universal logo" width="620">
 
 # ModLab Universal
 
