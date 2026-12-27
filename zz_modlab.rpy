@@ -5206,11 +5206,11 @@ screen modlab_overlay():
                                                 xfill True
                                                 frame:
                                                     xfill True
-                                                    background "#0a0b0c"
-                                                    padding (1, 1)
+                                                    background modlab.canvas_bg("card")
+                                                    padding (0, 0)
                                                     frame:
                                                         xfill True
-                                                        background "#2ef2a0"
+                                                        background "#00000000"
                                                         padding (int(9 * _scale), 0, 0, 0)
                                                         frame:
                                                             xfill True

@@ -5,6 +5,10 @@ never overwrite a good save while testing.
 
 ## 0.10.8 — 2026-12-27 — Stable release: Gallery, hub screens, tap-only Variables
 
+- Visual patch: Persistent rows now use the same dark card surface as
+  Variables, with mint only as the left accent strip. The full mint
+  row fill is gone.
+
 - Variables is back to plain tap buttons, the version that worked
   cleanly on device: -10 / -1 / +1 / +10 apply exactly once per tap,
   with the x1 / x10 / x100 / x1000 step multiplier kept so big jumps
