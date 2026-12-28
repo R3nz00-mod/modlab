@@ -28,7 +28,7 @@ One open `.rpy` file. No network, no embedded fonts, no external assets.
 ## Current release
 
 | Edition | File | Version | Purpose |
-| --- | --- | --- | --- |
+| --- | --- | --- |
 | **Standard Edition** | `zz_modlab.rpy` | **0.11.0 stable** | Normal use |
 | **Support Edition** | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) | **0.11.0 stable** | Same panel, focused on when something goes wrong: sanitized AI support bundle with preview/copy/save, captured ModLab errors and error codes |
 | Diagnostic | `zz_diag.rpy` | 1.2 | Standalone diagnostic (JSON not sanitized) |
@@ -88,9 +88,9 @@ Safety built in:
 
 ## Screenshots
 
-| Hub | Variables | Gallery |
-| --- | --- | --- |
-| ![ModLab hub](assets/screenshots/hub.png) | ![ModLab Variables](assets/screenshots/variables.png) | ![ModLab Gallery](assets/screenshots/gallery.png) |
+| Hub | Variables |
+| --- | --- |
+| ![ModLab hub](assets/screenshots/readme-hub.png) | ![ModLab Variables](assets/screenshots/readme-variables.png) |
 
 ## Install
 
