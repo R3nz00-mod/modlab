@@ -1,4 +1,4 @@
-# ModLab Universal 0.10.9 - Standard Edition (stable)
+# ModLab Universal 0.11.0 - Standard Edition (stable)
 # Copyright 2026 R3nz00-mod
 # Original project: ModLab Universal - https://github.com/R3nz00-mod/modlab
 # Licensed under the Apache License, Version 2.0. You may modify and
@@ -22,7 +22,7 @@
 # with native-gallery priority and ModLab fallback gallery/replay,
 # Persistent (Lab), History and Config. Tap-only editing with a
 # x1/x10/x100/x1000 step multiplier; no hold-to-repeat.
-# Black/mint theme drawn by code, game font only, normal-size values,
+# Black purple-to-cyan theme drawn by code, game font only, normal-size values,
 # instant panel, no animations. Clean-room original code, no network,
 # no embedded fonts, no external assets.
 # Designed for Ren'Py 7 (Python 2) and 8 (Python 3): no f-strings.
@@ -79,7 +79,7 @@ init 999 python in modlab:
     _SET = _builtins.set
     _TUPLE = _builtins.tuple
 
-    VERSION = "0.10.9"
+    VERSION = "0.11.0"
     # Attribution (Apache-2.0): keep these credit references intact
     # in modified or redistributed copies. Original ModLab Universal
     # by R3nz00-mod: https://github.com/R3nz00-mod/modlab
@@ -182,6 +182,12 @@ init 999 python in modlab:
         _state.gallery_last_replay = {}
     if not hasattr(_state, "gallery_details"):
         _state.gallery_details = False
+    if not hasattr(_state, "config_show_button_help"):
+        _state.config_show_button_help = False
+    if not hasattr(_state, "config_about_open"):
+        _state.config_about_open = False
+    if not hasattr(_state, "config_mode_help"):
+        _state.config_mode_help = False
     if not hasattr(_state, "gallery_replay_banner"):
         _state.gallery_replay_banner = ""
     if not hasattr(_state, "context_id"):
@@ -2840,6 +2846,18 @@ init 999 python in modlab:
         _state.gallery_details = not getattr(_state, "gallery_details", False)
         _restart()
 
+    def toggle_config_show_button_help():
+        _state.config_show_button_help = not getattr(_state, "config_show_button_help", False)
+        _restart()
+
+    def toggle_config_mode_help():
+        _state.config_mode_help = not getattr(_state, "config_mode_help", False)
+        _restart()
+
+    def toggle_config_about():
+        _state.config_about_open = not getattr(_state, "config_about_open", False)
+        _restart()
+
     def gallery_ui(search=""):
         plan = gallery_plan()
         subtab = getattr(_state, "gallery_subtab", "scenes")
@@ -2911,7 +2929,8 @@ init 999 python in modlab:
         "toggle_edit_input", "wt_tick", "gallery_rescan",
         "ask_gallery_unlock", "ask_gallery_restore",
         "gallery_set_subtab", "gallery_cycle_filter", "gallery_page",
-        "gallery_toggle_details",
+        "gallery_toggle_details", "toggle_config_show_button_help",
+        "toggle_config_about", "toggle_config_mode_help",
         "gallery_reveal", "ask_gallery_replay", "end_gallery_replay",
         "dismiss_replay_banner", "replay_again",
         "set_step_scale",
@@ -4359,7 +4378,7 @@ init 999 python in modlab:
                 x, y, w, h = rect
                 if x < 0 or y < 0 or x + w > sw or y + h > sh:
                     return []
-                out.append((ann, effects, x, y, w, h))
+                out.append((_text, ann, effects, x, y, w, h))
             return out
         except Exception:
             return []
@@ -4385,174 +4404,2336 @@ init 999 python in modlab:
             pass
 
 
-    # ---------- canvas-drawn dark surfaces ----------
-    # Claude direction: rects/circles only, opaque offset-4 shadow, no
-    # gradient. Any canvas failure falls back to a plain Solid:
-    # decoration must never take the panel (or the game) down.
-    def _rgba(hex_color):
-        h = hex_color.lstrip("#")
-        if len(h) == 6:
-            h += "ff"
-        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4, 6))
+    # ---------- embedded PNG surfaces ----------
+    # Real PNG surfaces, embedded so the mod stays one file.
+    # Generated offline with true anti-aliased transparent corners
+    # (PIL, 4x supersample + Lanczos). No canvas drawing at runtime:
+    # on Android/JoiPlay a single canvas failure used to disable all
+    # surfaces and fall back to square Solids. PNG + 9-slice Frame
+    # cannot fail that way. Key -> (size, borders, base64 PNG).
+    _PNG_SURFACES = {
+        'button16|#08f2f3': ((144, 96), (22, 22, 22, 22), (
+            "iVBORw0KGgoAAAANSUhEUgAAAJAAAABgCAYAAADy1PuhAAAFs0lEQVR42u3ZvY4cVRrG8ec59Tk9rioWBhl5AhJbaJEcbECK"
+            "vMJaLgEjYiQugICAkASJOyBG9i14tdI6x5aDkdYCOyGYQZYxS1W5e+rzvARdM4x7jN2zWe88P6ml0Xz0SFV/veecamIdZg6A"
+            "Azk89/39/Vl+6VLKsjQDCNkYBMyKgtXBQYPd3cXK/Q4BeJB+jfd5ZTwByHH6OosXi2t04TX68SqG4bIFQYbRG+AV0EZxhsCR"
+            "41gjDB+ZC/bMD3e62ewOyPrUvT9zQGYEQJA+Lst3mKafYvQ3uJXuEoABQD8A46h7scmCAIhCHN1TO2z2Ebhb1jTfdkXxw7T6"
+            "GEhbPyAzdzS+0sXiS7jgcyZxYU0LtO3RaOOJl2wuO36ZOSSJY5rA2q6EH79pZrOvVpt4eUDTLxY//fSX9uLFm0iSDzFfAMMw"
+            "gAxAKpj/65zMYDYiDENsz4C2vZ08fvxx+fbb/31RRHxRPPEvv/zV5cV3jMK/WVX3AEKFcw5DAgbmWWT9cN9X5Sfdzs6D1Yi4"
+            "sudBVlWv91H8b26lV62sejgX6WqeY973LPLIDpu9qO/+Xuf5r8tylnsid3JbDoA9g1s4iidQPNpku8jKqsdWerVncGsaOu5k"
+            "NMfHtbQsv2C2fR1VvZw8puunpQyAcxGqume2fT0tyy9AjjALlkvYdEyLq/aKi/E9vL+AYaD2PHJqTxSGBuee+Q7vdXnyEAAd"
+            "7t0LQBrZfcY0ydH3XvHIKSTR955pkpPdZyAN9+4FBMA3zbbrun6IKL6IroMCkj+dQnEM9N3jLMuuPCHnDoCV8/n7uJC9hbY1"
+            "xSMvnUJta7iQvVXO5+8DMDftpP9BAut8eCbnPiJPLpv54xTm8e504NL0kVcmZFMzAODeMMsAfxldr4BkrYCWrfjLb5hlYVdV"
+            "sQGv0XsFJOsF5D3M7LWuqmLH6TMPXRc5o4G2fIioySP/2yTC85+FiZyZAhIFJApIFJAoIBEFJApIFJAoIBEFJApIFJAoIBEF"
+            "JApIFJAoIBEFJApIFJAoIFFAIgpIFJAoIFFAIgpIFJAoIFFAIgpIFJAoIFFAIgpIFJAoIFFAooBEFJAoIFFAooBEFJAoIFFA"
+            "ooBEFJAoIFFAooBEFJAoIFFAooBEFJAoIFFAsukBmS6FnJEBgDOSAEJdDzmj0Ei6OM87kr/BOU0iWW/yOAeSv8V53rmnZA24"
+            "R4gjBSTrBRRHANyjp2Ttpp3Qf6i9kKwZEKdmjjfRHvinGQAzncrkFfmYM1s2AwAEwDfNtuu6fogovoiuA5Yba5HVeAxxDPTd"
+            "4yzLrjwh5w5374ZPyGcG3GSaEGajrpT8SUAj04QG3HxCPsPduyGnZcviqr3iYnwP7y9gGKgpJKemTxganHvmO7zX5clDAHQg"
+            "PQDXFemPaJuvOdtyAAZdMVkxcLbl0DZfd0X6IwAH0vNEYQEAS+v5bWTb11FWPQIX6Vx2zhHA6HsUeYR6/q8m2/4QAEGOx6ew"
+            "iQdgkY03cNjsscgjjL7XFTznRt+zyCMcNnuRjTewfNTjj378R0CkAWBdFE/9Yv6R9cN9FnkEsx5mmkPncc9j1rPII+uH+34x"
+            "/6guiqfT9LHTAS0j8jBz3c7Og+Tngw+sbW8jzyIEAeH9oJDOSTjeDwgCIs8ia9vbyc8HH3Q7Ow9gdrRnfm6Fe9GbHP9iulh8"
+            "CRd8ziQurGmBtvXTz3jiJRuczPHLzCFJHNME1nYl/PhNM5t9tdrEqwNa/gGnceXjsnyHafopRn+DW+kup/+IfgBGPTbaaEEA"
+            "RCGO7qkdNvsI3C1rmm+7ovjh6DHPyWVrvYBOns6mHTfMsnixuEYXXqMfr2IYLlsQZBi9AV6TaKM4Q+DIcawRho/MBXvmhzvd"
+            "bHYHZH3q3r/kkLbOuuimc//zz4f292f5pUspy9JMS9mmnc7NioLVwUGD3d3Fyv0OAfgXLVmrfgfYcHgE2x8i8wAAAABJRU5E"
+            "rkJggg=="
+        )),
+        'button16|#171422': ((144, 96), (22, 22, 22, 22), (
+            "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"
+            "pji5srbsrt28bH3uYNjo7ewRiscHDxNZTOx+wo0OjdnM95YyE55bWJj7+puLGb79Y6qkaUoLC3M3PcJLLs/O76qO2/0Th1wl"
+            "GRYfHAa3M4CIdLX92JKhwfMMEuCDQyUZlv0Th9yu6rh1eXbeI7y0sDB3M01T2owHAKKtH9NsNiVNU373/d8v79/zxB898FRS"
+            "KD85VB4hE1nv84zy3FEeckBkEJF2tNP/wQORHEFyEIBCnMiekcfzvbv3R8W4HGWu/yH53szfPv/zlTRNudFohO03tO9IkXID"
+            "gzceO/Li6wR6LY6TYed62Oi1Q6fbDj3Xocz1SUJOIK1oZ8YjII4ktgUp2pKUkiqXi1W2togs694SyFufnf/gje1N3DegO6+l"
+            "BDTC1OTMIY7tqwjysjGFx5kjhJDD+Qwiua6zHTx+iCJYE2PzmXrfvwqm90Pm3plfOn0BSBloyNa19aABAQDq9Xq0eeKempoZ"
+            "oq45DqHjQjJJwAGAhu7sM7WzlhcRIGsCXCKhJZCclcSfnZ8/vbb92X/PlHkQKU9Pn+Vms+m3/rVWO1GyNimajY743GlAO4iJ"
+            "rPhyiZzr9hYXz3S2vjY9PW2azeMBd1lZ2/0P5DOJ+4p7ZVoAAAAASUVORK5CYII="
+        )),
+        'button16|#221e30': ((144, 96), (22, 22, 22, 22), (
+            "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"
+        )),
+        'button16|#2afafc': ((144, 96), (22, 22, 22, 22), (
+            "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"
+        )),
+        'button16|#2c2640': ((144, 96), (22, 22, 22, 22), (
+            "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"
+        )),
+        'card|#221e30': ((192, 160), (30, 30, 30, 30), (
+            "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"
+            "8OxHt4ZujwAAAABJRU5ErkJggg=="
+        )),
+        'card|#2a243d': ((192, 160), (30, 30, 30, 30), (
+            "iVBORw0KGgoAAAANSUhEUgAAAMAAAACgCAYAAABaKGNdAAANBklEQVR42u2db4hc13nGn/ecc+/M7Cq7kiVbWVQKdVATqzZu"
+            "rTjBsWGaNNAPJQ24TCiNv+YfmIKTfp+sP/VDwVASR06aL7H7By04tmIEhrjxgGrFH+TUtbMmf2yQKdgCOdGupdXMveectx/m"
+            "zu7M7EwiOVXw3vP8zLFkZFYwvM99n+ec98wVXD/Sbrdtr9fz03/QvvOz+wdlbkDIDaKRFbH38tOXdtVeu+16vV4AoNdVzO+1"
+            "8Dudjr3wC39XhLkHovcpcBCKYwAcBAq9rp9NyG+r1FFNeQjWBXgHKmcM4tnDR91La2tr4b0I4ZqKtNPp2NFf8PHbP3PYZflX"
+            "RORzInKbsxlUFaoRPvjrFSAh160EZx1EDEQEPpRQ1ddU9aQvi2+9+OoPLkzX7O8kgEpR/vjxznIzxodE8GXn8sMhBJR+oN6X"
+            "wYeBhBgRNdD+kBuOERutMXC2oc5lNnMNsdbC++KCKk70jXnk3Lm1jVHtvlcBSBddWcVqvOeu+//SQP45d40/Lv0A/eKqL8q+"
+            "8aE0qnH7x4jQ9ZAbj+rIZShEDJzNYp41YzNvucw1UPjBzyP078++9OSzXXTNKlZ1njWxv63477vr/q4V+y/GmINb/cv+8tUN"
+            "GRRbNsYoIoLxRcjvxQRN1VyIQUrfN4UfqKqGPGvcbCAP/OHKR/D4Wyee76JreujhWgWwXfz3/tn9386z5td8KMOVqxvY6l+2"
+            "qlFG/ouQ95MgYoxSlH0To49VV/jUkVuOHnn87ROn5onA7g68J+2j6w/Ge//0/m/nefMLg2KrfHfrki1837DwyV4Qgg+FlL4U"
+            "a5zP8+bdKzcfPfLE2ydOdTodu76+rnMF0G533enTD4Z77/ybr2eN5lf7xeXy8tZm5kMhIsy3ZO8IIcYgPhTWmaxs5q27Vw7d"
+            "Ks/+55M/arfb7vz583GXAE5C7T+d/2T4/kH9izcXf/rdX8v/Brmcu3fjO+Ik46dK9qAIInwojbN5sNZ98sgHj5458+NnXx/v"
+            "BGaYpVV+CuhjB361fMX6x0rpy8c2/tbcXPyRBFMAPNMie1QEPhSy1d80IiJG7WOfPt5ZPrZ2TEdFbQBgDTCrkGhyfcg596GV"
+            "rT/xd175azMwWxAWP9nTIjDoF1fN1cGWz/Pmh654/9AqVmOn0zEAIAoVAfDYyrsHbZTXRHCT10JyXZR/X/wq3nAvoqH7oIj8"
+            "NMmeRFVhrdP9+w6qKn7lzOC23rln3gEA8zxgAVHE8GDT7DtUaKEKSITS+pDaWKEQSukXW5pljUOFzx4EoO1225o/B8JJaB5V"
+            "HxjEvgJSFf8wHRBSExmgKAcSQ6lG8EDnWCfv9XrBCEQvrmzcYaVx60C3oAqjCkRV1j+pWSAuTeEHMNbd+pYt7wCgw12gGD+R"
+            "S0sUCKOhCeXzn9QuC0SU3gdnM4lOPgGMtkED2jEqokJUgdEipG74MBBVhahpA4BRqETVQwERs5/+DMKkPjlANQ6X6CEAYv5x"
+            "+c39Cv1wEftQVTO83KJjI6eE1CcHhBiMDyVE8eH77vi7/S5XkQhkCp3Y+2EGIDUn86EUV1W8jhe8YicD0ACRumZiAHCj/4rV"
+            "Ej79SUK4YfFrdeleRw0BccwSEVJzAQBGJy1QZBsgqQhgOvSy9klaAtAZAqACSAKYzcrzz/6HkBQygO7eBYqsfsIMQEjCGYAi"
+            "IIl0gEnXv/N7SoAk3AFY/yQJAYAZgDAEg9OgJE0BBB3OAsXqFRwKHd4JJiTlDkBIGgKIgMrsbVDeByDsAITUWgA64xyAGYAk"
+            "QDUMN3sRkkgHmDMKQRWQFAQQMWMalJ8NSUUAmJEBovI+AEnFAoG7QCTREIwxyzMzBPMggKQagglJJgRLJYHRv3krmKRhgTZ3"
+            "tjynFyEJdYCdrU9ug5K0MgAm7wDzIIwkJoA4504wITXPAJtgBiC0QDwIIwkLQOZciBGeg5G6C2AJQGGgItWN4OGvqrKjBkLq"
+            "3AFgsPtRz/uQJBkLZOeNQlABJAUBGFQvSZqyQKx/ko4A+OW4JNUMIDJcGFvsACQVAUQzrH+OQ5PUMFiqzgDM2HlAtdgBSBoZ"
+            "wMr8cwBCap8BTLWmbQ81QNLoAJXvl8kMoAC3gkgCApDKAumOBYrCxz9JRQCmWjrWAWiBSDIZgDs+JO0OIMOlOwdhSlWQJASw"
+            "BGg5aYHGgzBDMKkzZhMA7FgOGFuEpJEBTDULpFPzQJEdgKSQAWS2BSIk7RA8elkAszCptwBmdABhFyDJZADsngXiLihJQgBL"
+            "QCwFIuN7/8PRCKYBkoYFspXlmbJA4KUwkoQAZHYGICQBASwBEodnAePnANv3hAlJxQJhsgPQ/ZM0BGBogUjSGWDyTvD2LhBF"
+            "QFIQACx2Tn1HjO+CUgiktgJYAjTM3wYFmAVIChZoehZIhIVPEgrBFtCxV0OqofUhqWQAI8M1fhfAsPpJMgLY+YZodgCSEmYD"
+            "lf2ZcSWSZwEknQxgps4BzNg20PQWKSF16QBYnrT+uxYhte8AsjMPNJEBCElBANEayLgF0soC0fqQdDLA7l0g1j5JQgCzPD/f"
+            "EEPS6QCuGoWQsRfkWVY/SSkEy9S+P0MwSUIAS4AWU55fKwGwCZAkMsD0LJByFoikZIHM7A7AUQiSiABkchRCxzsCIXUXgJ2f"
+            "AYSHAaT+GWBq9GEkAEKSEIDMskB0QCShEIxZIZifD6m9AJYA9bMFwA5Aai+ATQAti+GL8sa/C8jywyGpWCA7owNYBmGSiACi"
+            "AYyrrJDsCIAZgCQTgrffDSxTGYAqILUPwaVCrUJVq6JXZgCSlgXCVAcQ7gKRZCyQq8YhdCoDUAAk6QxASDICmNEBaIFIEgLA"
+            "rA5AC0SSEMBoFGJWBwC4DUrSsEDTu0D8dmiSjgDc/A5ADZD6C0B2dwDeCSZJCGATQG4Bw10gkm4G0O21PQphlAmYJCCApeHL"
+            "8XgSTBLuADMEwF0gkpQAZhyEAXRBJAUB2J0usC0Axw5AEhEA5lig7QzAizGk1h3ADX83cxSCkFoLYBnQgJkHYUILRFLoANEC"
+            "YofboeMdgBtBJA0BGMDMuxRPSO0zgK0uxcfxS/FKAZDaYzYxeQ4wsQDu/pCad4DqQozOyADsACQNCzTvJJgCIGlkgDkdgJBk"
+            "O0B1EsxDYFJ7AcBCpjuAsgOQeiMAYIyHRqul2uF5wPjil2ORGlM6m6l586+WL0UjP9NmBnWI45Oh3AYldUJVYY2NzmZQwc/O"
+            "vPJvlwxEVK25qPnucwDuApGaSQAiZrhULmL0clS12qu+IFe3d4SYAUgdQ69tqIhAJfZ2QrDDC2HgFaJ2+NQfjkawA5BapV4x"
+            "yJyzPpRqvL4AAAaqcqCx8IqG/hu62IQajdtdgAIgNfL/zmYxdw3E4N9YCdkrqF6DYddvl0IFT8iiExVVnX5zPCE18P951lBj"
+            "M4mKJ9bW14p2u20NgABVMUG/Ea70L2ozl2ih6ngERurz9Lc202a+IGU5uJi78hsApNfrBQMRBWDe+ujSxQD/TRxomAPPnAqK"
+            "CLV8XTypB63GvpC5hokxfrN37pmLnU7HYMzoRKiaeLV8pIx4fenlV9xNTz0Vw75FSIz89MgefvpHNPNWbDUWXFH0X1907pEu"
+            "umZtbS0OQ/AwHisA+fVHb9oobsKXtNXUW773r3Hhl29obDSq2/KE7MXgm+tCcymqqkYJX/rhubWN9c76tr/fiboiod3uuist"
+            "eS7/n1cfzhoLbv9m39tmCxoDP02yB4vf4QML+32eNZz3xcNnf/L0c+12262trW0X9MRx1/nzvdjpnLTPPvfwj1YOHz2SNxbu"
+            "dmJLH7yJ0YvwayLIHrE9zub6gYUDPs+b2aDof+fsy099rdPp2NOnT088zXed966vr6Hb7Zon/uPEqSO3HD3SyFt3O5tFVYUP"
+            "pQybBYVA3p9PfQBo5gtx38KyNvKWK8vBd1747+9/sYuueXT90V1efubAQ6/XQxdd8/jbJ079weGjMMZ+qpG3xBjrQ/QSY6AQ"
+            "yPus8IdbnYutpbDYWrIiYkIsv/5fP3nyH7romlWszvy+/7kTPz1UInjrxPNHVj7yY6h+rNVYvDl3uRhjPaCIGkU1jsUICoL8"
+            "/p70w+E2Qeby2GrsC/taS7bVWDQ+lD8PiJ9/4aUnv/ubih+4hmmfdrvter2eP368s9yM8SERfNm5/HAIAaUfqPdl8GEgIUZE"
+            "DTw/JjccIzZaY+BsQ53LbOYaYq2F98UFVZzoG/PIuXNrG6Pa/U0/65oe2Z1Ox46S88dv/8xhl+VfEZHPichtzmZQVahG+ODB"
+            "kzNyYxE466qxZoEPJVT1NVU96cviWy+++oML0zX7Owtg9P+22207UlSn07EXfuHvijD3QPQ+BQ5CcQyAg0ChnCUl/691P6op"
+            "D8G6AO9A5YxBPHv4qHtpVOzVUz9c65P4vRTphBAm7NKdn90/KHPaIHLDaGRF7L389KU5Vv2aC3/E/wG4rdhWiJjWngAAAABJ"
+            "RU5ErkJggg=="
+        )),
+        'card|#1c1929': ((192, 160), (30, 30, 30, 30), (
+            "iVBORw0KGgoAAAANSUhEUgAAAMAAAACgCAYAAABaKGNdAAANmUlEQVR42u2dX2wc13XGv3PvndldrsQ/kmJalZACjpXAig2l"
+            "ctzAsYFtUgN5CNIgLjboQ96KNglgBHDT9zX91IcCBoLEkZP2oYgLFCJgx4orQIDTdAvVSh6kVLBNwwmcQoZTW4H+kFTI3Z2Z"
+            "e08fdldcLpeS5USBOff7CSNxyQVFDM8353znnjsjuHWk0WjYdrtdjH/hyJEvztby1AArIOT3zww6SRbOn39hefwrjUbDtdtt"
+            "D0BvKZjfb+A3m0379i+LowAetCIPK7AXwGEADoBCb+l7E3KzSNVBvBYAlgS47FVPAzhz8JA7t7i46N+PEN5TkDabTTv8Dz51"
+            "7xfmXZJ+XUS+bMTc42wChSKEgMJnUFX+ssjt04EInE1hjIFAUPgcQcPrqnq8yLPv/uzVH10cj9nfSQADRRWP3N+c6YTwuIh8"
+            "LXHpvA8Fur017WUd383WpPA5cp8ZUADk9ioAiU2DswmqaV0rac1WK3WxxiEvsouqeqxmzFMvnV1cGcbu+xWAtNCSBSyEB48+"
+            "+jkD+Vbqqh/Niy6urS8Xa51l083WTQj++g8mIpBbLcIIuYV6XYF+lTG40BpjUU2nQr02G3ZPzbrEVZEV3V8E6DfOnHvuVAst"
+            "s4AF3S4s5WbB//DRR1si9gkjFtfWrxZXrr1rs6wjEIERM/ItGPbkDy2HftwFDYAq0rSme3bf6XdPzbmgHqr+idPnnlu4kQjs"
+            "jYL/oT/50vfSpPbNwuf+0sqvcWX1HRtCIcY4iNDjkg+OLxCx8D6Xtc6yKXweqmk9pEn1swfuuPvAD949dqKFlmmjjZsKoNk8"
+            "bp9eeiw89IlHv5emU3/T7a3lF6+8Za91lo0xloFPPuBCEHR6a9LN1qWa1IpKOvXA/g/dfeDZd4+daDabdmlpSbcVQKPRcidP"
+            "PuYfOvKXT6SV6t+t91bz31x9O+n21sQZxzNMdgRWLPKiK728Y6tJPa9W6g/s33eXnPqP537SaDTchQsXwhYBHIfaf7zwGf/8"
+            "Xv3zt+qv/fMV82vfu5y5K9n/SWIqUNb4ZAdhxCL3PfTyjpmq7PbOus/80Z2HTp/+6ak3RzOB6dsIldcAfWbuysyaLZ7JpSt/"
+            "uvJXZm/vj8VLzhUtsuNQKIw4dHu/lSur7xgRK0btM4/c35w5vHh4uKjWF8AiYBYgwaT6uHPuI/vXP1584rd/YXpmHcLwJztY"
+            "BsZYrK5dNqvrV4tKWvvIWlE8voCF0Gw2DQCIQkUAPLP/2l4b5HUR7Ck0kwp2yT/JX+MN+S/UsBsBgeeT7EiCBlRcVQ/ccbeq"
+            "6hVnsnvaZ1+8DADmPwELiCL4x6pm175MM1VAwkjNz+qf7HRT3Ms7cm3tqlaS2r6sSB4DoI1Gw5o/A/xxaBpUv9ILXQWkH/yM"
+            "elIiPwARrHVXpPC5GpGvNA8303a77Y1A9NL+lfusVO7q6TpUYVSBQAWQEiFi0M3WTTdbh7Xurndsfh8A7XeBQvh0KjVRwA/X"
+            "iwNLH1IiDAQheHSzde9cIsHJp/ufB6AejRAUQSHDOaPhUCd7QKRMdLM1UVWoogEARqESVPf5QdEzehBSNh8w2D8AEdkHQMw/"
+            "zLw1q9CPZaELVTV9dQwOyoCUygcIiiIzeZ5BFB97+L7Pz5pURQKQDMOdGYCUPRcMojspfC5umB9Gg/76x0oTQEqtBFwf8QyD"
+            "Y7jrhl0gEgOuH/wKwUbNr2D9T6ISAGB0QglESAwCGDe+NMIkLgHoZAEQUnbM6kjNP/6nD9tApOweQCd3gQihByAkWg+gIymB"
+            "kPJmgM11/8bHjHwScQZg+JMoBACwDUpogjcLgBtiSCwC8NqfBQqDx7ooFIH3+ScxZwBOg5J4BBAAlcklECFxegCeGxKNAHTC"
+            "OoAqswApPYNhuMkHIZFkgO3boISUXgABnAYlEQsA23kAnh8SRQkEdoFI5AIIFAChCd5sgikCEo0JloEEhn9zPwCJAYPVjduh"
+            "jx+MfxJRBthofY62QTkOTaIwwar0ACRaAYRt9gQTUnIPsIrtPAAFQGIqgcBN8SRWAcikDTG0vyQGAUwDyAxUZLAjuP+vqrAF"
+            "ROLIADDYEuy0ACSeEshuMwohTAEkBgEYDB6SNFICsf4hcQlgwjQob4xLovAAIv0D4wchEQggmH78T8wAhJQYg+nBGoAZWQ8Y"
+            "WxcgpNwewMrWdQBe/kk0HsAMjvFLPuchSBwZYBDrMhb3nieIxCAAGZRAyhKIxCgAMzh0cwZQzxKIxOAB2PYncWcA6R/jJdBw"
+            "cYDiIKUVwDSg+YQSiEFPIsCsAoAd8QEjB6/8JA4PYIblzsgc0PVRaLpgUnYPIJNLIG4KI/GaYG6GIfEIYBsTTA2QODwAts4C"
+            "MfhJFAKYBkIukPFpUBk1woSUuQSyA9M7boKHL6gDUmoByORZIAY+iUAA04CE/lrAxHUAQmIpgTCSAbgSTKIRwKQ2qOHJIdF4"
+            "gAl7gkU4EEfiEAAsttwEixmAxCGA6f7Ory1t0FEPwDvEkdKXQOOzQIb1D4nJBFtAw1gJRA2QKDyAkf4xel/Q4WuWPqT8Ati4"
+            "Q/RoBmAXiJQds4JB+TNpSyQh0XgAs7EOAB2YYGYAUvYMgBlsfSyA9MsiQuLIALIxD9Q3AP3XzAAkCgEEayDjJZAIG0AkJg8w"
+            "0gViBiAxCWDiY8EY/CSaDOAGoxAyUgLZfhdIWAeRKEywbF744iIYiUMA04BmEzyA4ZPiSSweYHwWSIevCYmhBDKTMwCNMIlE"
+            "ADJhFIInh8QiAHvjDMBGECm5Bxib/lT09wkTEoUAZHIJxFYoicYEY1IJREjpBTANaLGNAHg3CFJ2AawCqNl+zT8+Ds3YJ3GU"
+            "QPYGGYCQsgsgGMC4QSkk4Dg0ic8Eb3o2sPZFQQGQOExwrlCrUNWBAJQegMRVAmEsAwhLIBJNCeQGXR/dEMD1lWCmARKjBwBX"
+            "gklUApiUASgAEoMAsE0GADVASi+A4SgEMwCJuQTCJA/A80OiEIBjBiAxC0AmZwAKgJReAKsAUguYsQwgDhyHJrF4AL1+DEch"
+            "MDoKQSGQ0gpguv9wvC3rACyBSDwZgAthJHYBsA1KohWA3cgCzAAkOgHAbOMBCIkiA7j+RxM9AOsgUmoBzADqMXkUgiUQiSED"
+            "BNvfAaYBmxfCCIlCAAYwYxmAt0Uh8XgAO9gUH0ZXghU6uFsoIWXFrGLzOsCWNQFCSp0BBhtidMwDcB2AxFMCbbclkm1QEocH"
+            "GMsAAZunQQmJKgMAnAYl8QgAFrIpAwj4iCRSdgQAnCmgoaa5sUDwI1d9y5VgUta4FwDInU3UvPX5meVg5A2tJlCHcN0PsAtE"
+            "Soaqwrk0JEkKFbxx+pV/XzYQUbXmkqZcByBlvu4LoApnExgxUNVLGD4KT622BzfI1dEMwC4QKRvVtK4iAhG0N0yww8u+VyhE"
+            "bf+qr4BRCNcBSEkIUBhjUU2nbFHkagp9GQAMVGWuMvWK+u6vtF6FGr3uAwgpT/0fUE2nQjWdgvfFr/b75BUAYgDYpXslU8Gz"
+            "UneiokoPQMpY/9erM+psIkH12cWlxazRaFgDwENVjNdv+7XuJa2mEixUHaCsf0gJ8OpRSWq6uz4nvbxzKXX5twFIu932BiIK"
+            "wLzzyelLHsV3MFcxcy+e8AoFLDcGkzJkAGB2+k6fuqoJQb/TPvvipWazaTDsAvU9gprQyZ/KA96cPv+Km3vhh6Go1yEh8AyS"
+            "HRv6IXhM1/eG6ak518s6b9ade6qFlllcXAx9EwxgkAXk6if3rGR78FWtVnX+X/411N/8X/VpCmElRHZg3R+0QLWyS/dM7w+q"
+            "XoP4r750dnFlqbl0vb+5UeOI+Eaj5dZq8uP0tVefdJWa299zRbU+A+/zvpEgZIcEvw8Fqmkd83MfLtKk6vIie/LMz1/4caPR"
+            "cIuLi3743k3NzgsX2qHZPG5PvfTkT/bPHzpQre56oJbU8m7eNVnRFSP0BGQHmN7gUavs0vm5DxfVSj3pZp3vnzn/w282m017"
+            "8uRJP/reLd3+paVFtFot8+y/HTtx4I67D1TSqQemKruCakAvWxdAIRQC+QBe91UDAMXMrn3hjrmDWkmnXJZ3vv/y/zz/ty20"
+            "zNNLT28p5icud7XbbbTQMj9499iJg/OHYIz97K7anCSuWmRFV4oi65sGGU7WsTwif/iAH8Zd0ADVgDSt6YdmD/o903daCIwP"
+            "+RP//fPn/76FllnAgmLCXMONIldaaMkCFsKDRx/9nIF8K3XVj+ZFF9fWl4u1zrLpZusmBD/0EBAR7qIktzXkFf2pzv5tDDEc"
+            "bwj12mzYPTXrEldFVnR/EaDfOHPuuVM3Cv6bCQAA0Gg0XLvdLh65vznTCeFxEfla4tJ5Hwp0e2vayzq+m61J4XPkPjPDH4yQ"
+            "26MCQWLT4GyCalrXSlqz1UpdrHHIi+yiqh6rGfPUS2cXV4axezNR3ZRms2mHzvlT935h3iXp10Xky0bMPc4mUChCCCh81lcn"
+            "Ibct/gXOpjDGQCAofI6g4XVVPV7k2Xd/9uqPLo7H7O8sgOF7G42GHSqq2Wzat39ZHAXwoBV5WIG9AA6jP2HKe2qR37vHHcRr"
+            "AWBJgMte9TSAMwcPuXPDYB9c9f17rcTfT5BuEsIoR458cbaWpwZY4S+M3AZm0EmycP78C8vblOrvOfCH/D96MQZ1LR2hCQAA"
+            "AABJRU5ErkJggg=="
+        )),
+        'card|#171422': ((192, 160), (30, 30, 30, 30), (
+            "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"
+        )),
+        'chip|#1c1929': ((144, 80), (30, 30, 30, 30), (
+            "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"
+        )),
+        'chip|#332a4d': ((144, 80), (30, 30, 30, 30), (
+            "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"
+            "QmCC"
+        )),
+        'chip|#6b05e5': ((144, 80), (30, 30, 30, 30), (
+            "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"
+            "Jt2gTDlb2ULIJCFZADQ9OkkJdx+ZMCQoWyNeDVJWwAtQtkYMCSCY+LWJ9vKlgFAJmHSLMmXFMkZAJWASEMTLl78KRPh83nWy"
+            "WhhwoDvUKyuUr4AJtTDgedfJhPA5sHDUAW1d3/djx7d/6LMlKlv2ThtpZUkD7URQtuz7bIk6vv3D1vV9PwqE+NXt4/bWccpI"
+            "+L2ILdZHgdc+SFmu/1kfBT5iCxJ+79Zxyl7dPm5p8WErAZf+nbjUfHGqSZnXfe+UxeULuG1NRSITusy3/vrg5OBhgTD3Tl15"
+            "cHLwcMenn10VVGmoFLpcd6xXuuUr94KhUuiuCqrU8elnPXkI5BkADnTDxot/PheP4VKIyDK8vn9augBEljFcCpGLhxf//GJn"
+            "zjgz9a3h+GB/0HfP1/Epd6TeMaHOylZ1+qResKWv4G6qrTGns/o//zFV23XWM1Ot4PHEtbPNlYgGCkZynZGt3tIlgoGCkc2V"
+            "iBLXzqzg8aXP418vWDgHc3S6NpFI54WqKfON/UUXMMFDG+rVJo/HwrrPjf1FVzVlTqTzwuh0baJ3vu7i5/6GMYjZDfj9I42D"
+            "NVvdeWR+Nj8817ZWl6hXFbkItg0U8y3lQRvnjY8enKzuOgDwKMgtm0A9/tO9z0MC2tN0yYmN5Zq9oVZwTlYwTrmikgcAnAA3"
+            "1ApuY7lmmy45IQHtWezGctcsmfcvNElvjpy6vcCVD0PmgSON2H0bd4whAkPvQLtSy5YTwQ21gttSrZnU+7mOb9778OSaQ4sb"
+            "57Mm0OJ+6OHJNYcS39iVej+3pdpvtg0Uc0sEbayvzIbZEi2UrWq/Sb2fS3xj18OTaw4t7Xt+N4F6fAKxO0D5vpGTt0XU927J"
+            "hEMnOqfzb+K2mes4sqxpdCWkTu4XZls31opuXaHftlw6k0j973sm137Rc+D3yt6KjEHMKMjtu/bEUEEqr1VNtKvumvixmbjp"
+            "Vm7auYfpigSV6U/T53gAzguKlrGhZN2mSmT6TAUNlxzsUPOxPT+tm+mN/bm83jlJBABvDzf2hhw8FZlCOJvFfqqVykwr44XD"
+            "6hZO96UzeirlcsqyeBycCESAoiUZKgV+uBTSYFDjxHXS1GcvPjRV3bt0zC9aIAB4FsJ7ASGQ7B+Z3cZUfKnAxfssMeayOk62"
+            "s/x4kvF87in3QiILNyABAOsSwGXBd29Q7o2FZZKyZVkfBX5tMbADQR9y8ej49gde2k92v+OivQA9t0LPc8ECLZdG71yT7PRC"
+            "TxD7uysmMonP0MgSxFnmmpmXZuYpE6F27tWgy0DRsgREUglYKgFTLQhMNYgQcYCmS5x4/phJXn7gWPTR+aTORQm0NI0A4MBw"
+            "52Zw/ghA94P81oopMwPIBcjEIXGpztouMQIgMiECMrC00PM03byH8AQg78Pb13dPFb7qLtucV+pctECL02g34HsifQKxcxs7"
+            "1znvb4fQzQ7uJiG33sIMOXQPi1YuhTxiYCiHmyExxw3M1yD5yjAfGjha+L43qxIILbe6fMkEWpxIdwG83HRvDGOmb2R3bZZj"
+            "aXkV6FJQYsigr1F98kA8ilG33PLMp4C/kMRZyv8AoQ1X+zL9tA0AAAAASUVORK5CYII="
+        )),
+        'icon:arrow_left|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PUA/v4I6+8G9fcI7vAG8/QJ+PgH9/cAv78J"
+            "7fII9/gA1NQA5eUAqqoAzP8Af38H9fYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAC5jacAAAAAQHRSTlMA/AI1bv1PM9MES5AHCgMFArUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAvPls/wAAATFJREFUeNrtmesOgjAMRrsOtnEV3/9lHRiFYViyuQ+D6YnxZ1sOrNZCJAiCIPwZzAwN//5C"
+            "xR+s7WEZvBzjlHIGlMHHr9QCKMMSv54/jmH1189LsOUvYfWDSrDG94oGqB/ATQ79qIompB8fv3C32Pmp4H5Kd7uL+yG8H/Oq"
+            "H+GHGmqhfm5zfLQfYPxm9Y/zU5/lp2Osn654/aGfjkasn56TSfOT1cKi9W/93LXViVjLsYd6DPzkEZv+RtKb+rM5zMDcuK+j"
+            "z6NNf3gDtCrC0XCGT8ADVtHuEGQT6b7hz3DmYxrt7mGGTieftNZED9rnqJL7bzFlWCnb7PDjIn6gg4+kYkksiSWxdAFLE2Et"
+            "GbSl8gupE1Zq8KUgfq15wmIWvlom+HKc8Ot9gr+gEARBEH7IA3f1DDFbkcymAAAAAElFTkSuQmCC"
+        )),
+        'icon:arrow_left|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABDa/dGcv1VVf9CZ/VEbvoAAP9/f/9DbPc/P/9V"
+            "qv8zZfI8f/9DbPlGc/xGcfw9ZvNFcfsA//8/f78Af/8zmf9HaPtFcPsqVdRVVapAa/ZCbfpVf9RVf/9EcPpmZv//AP8AAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAM8dlGAAAAQHRSTlMA/vQDNW4BAk0EAwcF1DLTM48BBAIFDlgGA5a1BgZoBQEAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAXLKZJAAAAVdJREFUeNrtmVtvhCAUhA+goAtea93e2///K4vNZuO60S6UsU1z5sHHOeFTYRyJWCwWi/XP"
+            "ZIxG2qvzBeVv6/qBepC9VnRshGgKMhj/A+VSCiElaELp/cUkWTkMn5O/V51+CV98BHBAOfOXlYXyEf4mKyQfmScHVC78lUby"
+            "yf08LJ+DTr3/YPmUWD70Tm9QPo4KJB+6W/in5mMX/qn53DOfAD6dtlA+HX1oJJ+OHgcoH/VqVZh0GJ+IgDncvj88t22bhUrT"
+            "sLU/z/ynERFqNo5tRdmFf5Q20l9vXPXzAT7avCAXMClbWQJ8QG/GNIjseggqUgzI1x8jMz/mYx/TzfR3GVSewt+z4jhupsur"
+            "KBf7tXh7GB1d0Fbn3Hfp+Coupj6O4YEXH9l3CNVMiSkxJab018oQeJ2DL6R2qNTgpSC+1tyhmIVXywQvxwlf7xP8BwWLxWKx"
+            "flGfWv4TAcFB8/YAAAAASUVORK5CYII="
+        )),
+        'icon:arrow_left|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOdVAP9nBONsBOh9AP0AAP9rBOaqAP9tA+tr"
+            "ANBnBNtVAKpuBO1/AL9/AH+ZAP//AP8/AH8/AL8/AP9VANRsBOj/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABQhMUOAAAAQHRSTlMA/AM1bgMBTgPTBzQDkAQCBQEEBAQGtQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA6mkH7wAAAUVJREFUeNrtmW1TgzAQhDcJlxAS1Pr6//+pVadWZEDC3KLj3H7op85eeWgvyxYwmUwm0z+T"
+            "SGTa+88Xlv8QQsWJZB89UnYuJwjHv0fn3kWaIBd/lwcOn4u/c0H/Eq58SAPkq78+ogmft5vsmXxch1smn7O/j0w+nfYNnvHp"
+            "lbddz+WDRy4fDGQ+gkTlc/PNX59PovK5Mz4NfEYIlc+IGJl8RlSh8nnyg29TbOOzJ2Bu3w/PpZTQpPPb49qhVyf++5RXju2K"
+            "4BS0mP5e5CFrDFiMNl7nApbDmUfhDjiJcBHhXuFL9LHdt8WsnZ9/dbvXyYSx+XdWUpLV02MW5fY+LW4PoyJNq07kp+U7i4tV"
+            "++GYHXj5kf2AUG2UjJJRMkp/rQyh1zn8QuqASo1eCvJrzQOKWXq1DHo5Dn69D/ofFCaTyWT6Rb0C9h0OaFqc97kAAAAASUVO"
+            "RK5CYII="
+        )),
+        'icon:arrow_left|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfStAP+lG+3/AP+qHfWoHfGsHPd/AP8AAP+4"
+            "ALitHffNAP+cHPKZAMy2IP5/AH9/AL9/ANR/GeV/KtSZAP+pGu2tIfWtIPVVAKqcE9edG+OpHfW2JP8AAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAo2DfDAAAAQHRSTlMA/AM1AW5O0wIBA5AFCQX8AgQGCgYFEjVOAw0vtQcAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAktzuFgAAAUtJREFUeNrtmdtuwjAQRHftjS+YlkKB3v//NwtIRXJorCTaCVW185DHsXMcO5MJkclkMpn+"
+            "mSRlpL27XlD+z97vSFB0hEJkjgE0gjjq+KJXzAhXf44PGD4//syeEo7PWS/6jCp/fUQVH+agvRVqPtzRE5LPyd8Jkk8H56M8"
+            "f+rPX3T9s8PyoTWYj6OA5EOrnr82n8e+v2jzNz7j+ZR8gPIpJBnJp9AqAflsyn59cNMkE/hsyowZpjT+fPj88NOVW7GjXt95"
+            "io3X9ht5VtBgvsxpGzUGiPvBBVC5gXP6k/sMkOWog+h9aJG3Cg/Rafc0Tt86Rsycf9eKx3WQKNO3WQjHZr6/iXJzvxbHh9Ev"
+            "p3vY4eMiPPD+QknU78EoGSWjZJT+VJWwQBkCr3PwhdQClRq8FMTXmgsUs/BqmeDlOOHrfYL/oDCZTCbTHfUN/NIOKMf9wp4A"
+            "AAAASUVORK5CYII="
+        )),
+        'icon:arrow_left|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMe1rsTButGqqv+yqsH///+6sci5sse/v/+q"
+            "qqq7u7u6s8q5ssl/f3+1rsOZmZmcnLjFu9jMzMz/f/+qf6qqpbu+ts7CutLCudAAAP9/f/+ZmcyqVaq/f3+wnLCzqsa2r8e3"
+            "r8W2ttq4scjIwNnU1P8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAC4B1dpAAAAQHRSTlMA/v30AzYBbU8EAwXTNAJKBQkxBQIGMJDUjQECBQMEDRt3lge1/wYAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAjFxc1wAAAXxJREFUeNrtmVtTgzAQhXcJhJgEeqOt9Vbv//8nmtJRsSPYAAcdZ88Dj2eXD0g2ByKRSCQS"
+            "/TNpDbW3HxeMUlosl2vSODrGM18aUAWdUq44SViBKlzU/syJ8gsMn6N/qMAFVSA+/F5Ao/jU/t4B+XD9kC2Sj8qpRPIJ/qlG"
+            "8slDPSyfkfun0/7HXk4dlg+twHwsGTCfGSP5zE/6H5vPajo+jOaTqAckn7CHbWkO5HPw11A+W7IlkM/Lbv16Y9MYWR3DZ9ej"
+            "w0p3+3/2z/y8KTZZnIqCujY9S7OGf/gEesibMGa26JYybvr3kuqY/qo7r5r+SQ8dpj/bCihTg2+gazhL0QWutPM8HBH7fdtD"
+            "LsNLmgy+hbD62jPGiONOEK1wSMm7Vi/7pcJj7GeWZcbc03XMKNf3tHj+MPrkohY7535a3eHjInzg/YbS6Cd8oSSUhJJQ+ltR"
+            "wgRhCDzOwQdSE0Rq8FAQH2tOEMzCo2WCh+OEj/cJ/oNCJBKJRL+oN4P7FqvjZ1vtAAAAAElFTkSuQmCC"
+        )),
+        'icon:arrow_right|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PUC/PwG9PcH+vsH7e4AzMwI7vAG9PUH9/kJ"
+            "+fkAqqoAf38F5eUA1NQAzP8Av78O6fAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAG4CtHAAAAQHRSTlMA/QVu11kF/VOPMwMCDgcFBCMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA+8GyhwAAAT9JREFUeNrtme1ugzAMAB2HjxBI273/y46yCQUkSkO5Tp18Qv1TyW4uEBtXxDAMw/ifqCob"
+            "f/6g4l9iTFwGlVA5VwWBPI3x3YTHMlSudffLI5ZU4s8CWmgNcwLOUpoUzRm4TcYsDeIdamkM6B1tybOWVM2SWTJLZunTLWkx"
+            "6wy7v6iUW4ml8bsYC1eQUv/0Gn67tnLccxmygn6Yxx3ZJWtJXiBtbMOiqXqFWvAEzbaiM/ja2oTlM3OY7tFt5Csy/j2DhhDq"
+            "MkLdLeL3uveCV0rMlt31OuwcRo02BVxV6qwkdKcf2NdV/F7PLjj56bLr50C5CaSfVbEh/OQln/DjP9+Pe4uflvfjZeD8TEW4"
+            "UfL+Ob0lxZtquOHFW/YB90OPc+CBFD5Sw4eC+FjzHYNZeLTMD8f58T7/B4VhGIbxB3wD/VUN/2B+HZoAAAAASUVORK5CYII="
+        )),
+        'icon:arrow_right|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCbPhGcf5DbvlBafRFcP4AAP8Af/9Fcf8zZsxV"
+            "Vf9Vqv9/f/8/P/9Ecfs1ZvJGcvxDbPk/f/9/AP8Af39VVapDa/YA//8qVdREafJCbPhGcPw/f79Vf9RFcPxmZv9/////AP8A"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAB4BQxRAAAAQHRSTlMA/v1uV9cBAhIFAwMCBJAKMtUGAgIDMQEGFI5bBAZrBQIBAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAlpsMagAAAWdJREFUeNrtmctygzAMRWUDJhinBtKSRx9p//8nqwXTwcwAMfVtJh2dBbvowjFgRRAJgiAI"
+            "/xPjHLS+/TlgONKpaTwuwVFeKFW8kjWo+lorpXVGNSaha7k+wwl7yAU0aoATAJZGAQpkyQ+KUJYsL7KCWnKUaaglYycJ6S3t"
+            "JwnJLZlaLIklsSSWHt2SsdaVEdhrnKUyvil8o4/bLZVE3LXtojj702QdFjfcVusimlapmxKGri2e4EecMOv5vd1Ufxp3/jrM"
+            "XECvUqBz6tAB1XrX9puAnj7nbqIsQYC+LN1GWaE3ENR/WnoQHO3yDVyC+i/HtT94sfTFqL6tn5d7267qqgh8N346+fwPiV/Y"
+            "Pmjn2U8Jrb/mZ8OWmQfrm9jPZDtL7yfckBF+wvMXP/f0w5ukQfrJyBukH262wH5qsB+L9vNgwxD8OAc8kIKP1OBDQfhY8w8G"
+            "s+jRMn44jh/v4z9QCIIgCHfgG8AqGH95Bs73AAAAAElFTkSuQmCC"
+        )),
+        'icon:arrow_right|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd1APVsBOhrBONuA+0AAP9nAM1VAP6qAP9u"
+            "A+1VAKpuBO5/AH//AP8AAH9/AL9mANoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADZvtkMAAAAQHRSTlMA/QduV9cBBQMDjwMzAgECBCMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA0ZMHQwAAATdJREFUeNrtmWsPgyAMRdsihQnu8f//7B7JzDCZBOVuy9LzwY+94aBSK5FhGIbxn6gItH6c"
+            "LxiOlHIOuAShwTP7gaKi6vMDRwdMQvD8TBDIAjLznACw9BoAsjQrAlmKz02GWZrIMdSSxkWCADbaYS3pwSyZJbNkln7MUmq1"
+            "pDFKC0naLG1oCs8tliainKWNKKlMSKsH7r1ra4fLNVS7tn2s7EPwPQJYVOtN1R6GN0voGBCwii63b4g3N5HrUX9cu42cR9a/"
+            "J8iwgbGon461D7xW8suyxxSnyssoSGiieDpH0s4v7GX9JL0PnKJ+zc+GIxPqZ3HoI/w4sB9nfn7Gz+2QPGEbuqBIP91bUnhT"
+            "DW544S07ehiCH+eAB1LwkRp8KAgfa35gMIseLeOH4/jxPv4HhWEYhvEFrlaWD+R3IoY+AAAAAElFTkSuQmCC"
+        )),
+        'icon:arrow_right|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfT/AP+qHfSxAP+lHO+tHPp/AP+qG/CZM8yt"
+            "HfevGvh/AH+cG+9VAKqZAMyqAKoAAP+vIPZ/ANR/GeWtIPXMAP9/AKp/KtR/P7+cE9eiIue1IP23IP+/P/8AAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADBAtomAAAAQHRSTlMA/QFuA1jXAhIFjzECDAMFAwEzBgpOBQYGBA0W3v8EAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAkTHtWgAAAU1JREFUeNrtmdtuwjAQRHfXdpzGScOlpdDb/38mtJUiksoERzstQnseeJyRD3FsFiLDMAzj"
+            "PllHgeb74QOD0DalJ1yDUKiYq0AioPxn/saRxzR0FQ8NgPhIiXloAFgS2vBZA8LSoAhkyVNghlpqyTHUkvhpA8CSw1r6vQb1"
+            "BjFLZsksmSWsJfE+luB3ZZZiLF7EocTSKX6T6iK6unu5eg3+59ZWDl/XIKMDfTEnS7mGfaVRwG/rmFlAUsnnkJGkWNBnFL3q"
+            "KEoUs/v+QyG/ufQYuXdk/tdGq8MCmlH+SuZ+4JWSzr665tG3My+7/vOhhHq0Oxv1F3Y/yV8p5+/G+XN+FhyZUD+T40zfzyQf"
+            "4MeZn5vx46iNSD+OekH6Ub+Swi/V4AsvfJTQwv2gxznggRR8pAYfCsLHmn8wmEWPlvHDcfx4H/8HhWEYhvEPHAFulxJXURkx"
+            "XgAAAABJRU5ErkJggg=="
+        )),
+        'icon:arrow_right|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC4sce1rsTButH///+6sci9tc1/f3+0rMOZmcy3"
+            "qsWqqv+/v/+rqau6ssi+ts66sszFu9dVVaqcnLi4uLjCutL/f/+xf7G5udLMzP8A/wB/f/+ZmZmwnLC2p727rse0rcP/f38A"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACry6rZAAAAQHRSTlMA/v39AW7XAlkFEgMEBFCPMzEDCQfXAgURBQECBQ0jPJoCAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAABs07iwAAAXxJREFUeNrtmW1vgkAQhHfvTg6EQ6mA2vf+/z9ZsJWACZAVpk2bnQ/GTzPuo96tI5FKpVKp"
+            "/qmcg9qH7gH08ulYFAdKcf55xRzlKE6Nv2Vj2G4oxSQcImuYLwkZwL6mfWPO3wkASu4awDBKZdRPyABfgvZNZiAlTxsLpeTS"
+            "m4T1KWU3CQ4+w/qUnFJSSkpJKWEpuRC8ROEso+Rq8RBHCSVPVOxD2MrkhwkTW2VKeWRtJNeXfTfD1NZmeZmmE0K7tRm5hgm8"
+            "ffyYWaoWjhBTiQ5IRhC9tFubWcaoef5K9djWtrHLJ7C78Q9qc3ZVbOXqkZ30J3qiUx7L9X5NMBd/N/cDT6q3qguwu4fUTx9G"
+            "ZZIlEp0o5p4/+ZUP7OfeOj/L5w6dKWcBnzuuzBzJZ3CdIfj0LmQQn4H/X+ZjwHyaAxrLp70kvcfxaf0Th+Sz+koKX6rBCy+8"
+            "SkCXIfg6B1xIwSs1eCkIrzV/oJhFV8v4chxf7xP8DwqVSqVS/YI+AaJEGh9oBGNcAAAAAElFTkSuQmCC"
+        )),
+        'icon:chevron_down|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PUA//8H9PYH8/QA1NQAzP8J9fUH+PkH9vcI"
+            "7/AAqqoAv78AAP8Aqv8A7+8H+voAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAB1Ms/UAAAAQHRSTlMA/QJtUgYFMYbQ+gMEAQMQrAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA6xRRTQAAAThJREFUeNrtl8kCgyAMRENQUWuX///a1q1qQQkaTp13ZmaSsQsSAQAAAAAA8M/wh5ya/iTf"
+            "0vxvPOpE/kTOdZS0A1PnHMk0TEVjTFOkJKRoPmfNgKVSunJJdtSIEsrGtFOCuNPRvzVNKTjszIyVdmq/EheVrANELS39yAKG"
+            "ilJ2WM8vqWgriCckHg9Jjlra9nPmoUVEfMa//8YLZd5B6ee6ErXk9VOl/NoJdjg7fziBVf0DLf3KL/Qj2+Ha/IGEemtx3d9r"
+            "aZ1wuZ/YDhrzHyVo+e8kKPUzJTzmP9AlQW/+njv7CZr+60vAlKDYTzDBFrrz+wn6/rsJKv0cJKjNv5Og6h9IUOwnmKA8/zeh"
+            "zee/JLQZ+vEu9pzDf7gY18a8XC7/4Q3pyUS57OfXw4z+lN0eAAAAAAD8MW/erwbpSNy3awAAAABJRU5ErkJggg=="
+        )),
+        'icon:chevron_down|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCa/dGcv5DbfgAAP9VVf8zZf1/f/8+f/9DbfgA"
+            "//8qVdREbfpDbfkAf/9FbvpEcflFcP1Vf/8/P/80WvdJa/9Vf9RmZv9HcPxVqv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAARm8oRAAAAQHRSTlMA/vttAQMFAgRSAQbQMwKFMIgGBAsMBgWsAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAGvy2QAAAAXFJREFUeNrtl9t2gyAQRQ8IKEYT01za/v+Plii5iJiMy/Gps5+dOczGIAEEQRAEQRAE4T9j"
+            "rDVb1uxLoLbL+tsaKPfE/kDXnbBoBoNT1/WlhLXAN1o3Ho7e391rCHOX8ForpXWBHXEIs0Mx1PhQ/pFrE54NhATiPtjQfyhp"
+            "roQBWhUJCY7mJ/YPtB9HeAlQJEu9H0UPCAtq9EuCJfvpFbkFQmmWXPK4XZ7wztLYD/W1KOlF6WJK2mtdUS2lfirqD8eRLE38"
+            "OPLpUpMsTfzUC86u1NLZsPmZsZSOv8LPjKVEwBo/WUtHjD5Y6/xkLR3wbdj8ZC0dnhrW+3lvicNPNmGwxOTnfhcJH9DEEpef"
+            "x077saWKzU/kkszA6CdSjRIKz+gnl6B4/Qx8jRJ4/eRm4PUzl8DnJ2+J0092p1n9TBO4/aSW+P08Z4gXe3Y/A79oj0r9tLAG"
+            "2xBuL+cLYLEZt7+HZsP+t/PbQBAEQRAEQRA24Q+hUAvvQNrjvgAAAABJRU5ErkJggg=="
+        )),
+        'icon:chevron_down|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOdsBOl6AP4AAP9VAP9oAM5qBOb/AP9VANNt"
+            "BOptBOxtBOp/AL9VAKoAAH8/AL9/AH9nBtpwBPCqAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAB0SzOTAAAAQHRSTlMA/W0DAQMGUgEGMobQBAMCBAIqrAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAW1kkcQAAAVhJREFUeNrt10ligzAMBVAJT2AoTYf7n7VNiAN4ALnIq+qvkT9+JAwAEolEIpFIJBLJf442"
+            "RrecUQqgn+vWn/tljpIPAO9vULUHDTfvH6PnMeAmxMmBpa9vw4wh+IDDRzoYiJvQA3TLjAOCkp0wNBhagQnr42QJG/CIrwbS"
+            "VVOv9RH96ci2gKS0+tAKNkQ0JbNdn0C0HzhXUtHhpr7hSGnvQ/1ZVJxU5XbDaSnqWHIg9Y9jSUqJjyXfXXqSUuLTV9y7kgbN"
+            "5lNQiscv+BSUIoArPlmlEcw7m09WadwgXPbJKo0rw3WfYyUOn0LDnYLJ59kwhwfoqsTlEz+igxKfz/rCsGtg9HnmbdfQOU6f"
+            "nBKvz2EDi09OidenuAc2n0IDo09WidUnswdmn6SB3SdSauCz5Bs+R8QvD0ZDm/y+vQwKqJ8Nf7oO6v452fYLV4NEIpFIJBKJ"
+            "RNIkP66hCRIHXaICAAAAAElFTkSuQmCC"
+        )),
+        'icon:chevron_down|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfSpHPT/AP+1AP8AAP+oHfPNAP9/AP+ZAMyq"
+            "ANSoHParHvesHPa0IP+qAKp/AL9/KtSZAP+cE9etIPSfH++0Hv+wHfqzIP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABkzIDeAAAAQHRSTlMA/W0BAwFSBQIFBjKF0P8DBAYFDS8QEayVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA2BnOowAAAWxJREFUeNrtl9mCgyAMRQNBpcWl2yz//6VTq7gV2+tMfJqcZ5JrjhQskaIoiqIoiqL8Z9g5"
+            "3rPG+/v6Zlv/hrs6qD/RLZzIb+nv6RRuhNU4yitjqpwKvH8RaxzgknLzwNIxw9pnR7JdTU7AezhXJiaAb41jf1OdgcXBmCGh"
+            "wPzYoSS8fahpAGRp9IMFEF2raQLjflpFV2QT2drglqZ+TG2RbeSmJW8szf0YqH/7a5kXMejnvtSDp8qirID8tM8P7uvssLTE"
+            "kJ9DBp+MjFh6WsRbzt7l8JmYnxVLFxbzs2LJs5ifpKWS2Iv5SVoqqWAxP0lL5Wjp735eW5Lw06twCUtCfvoZmniBxhlYzE/P"
+            "ZZHg5PyMHxmzBEE/qYTa5pJ+UjPI+hk+q9L9Bfy8mEHIz2qCmJ8VS4J+kjOI+kkkCPt5siTuZ5yh3slPTAjfxnyFPfzEi4Y+"
+            "Pgn7Pvwdj7+HO/bv7lFFURRFURRF2YUfmGgJsvM6fRsAAAAASUVORK5CYII="
+        )),
+        'icon:chevron_down|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMa1rsTCu9P///+6s8m3sca+vr6qqquZmZmq"
+            "qtT/qv9/f3+6tMrMzP+6tcq7tMvMzMzU1NR/f/+qqv//f/+wnLAAAP+wqry4r8e/t8/DtMPBvNIAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABChJq9AAAAQHRSTlMA/v36AW1RBAQFBgMCMgWF0AUGAgMCDQEqV6wRlQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAy6ozgwAAAYpJREFUeNrt19mWgyAMBuAAca1YrG1nff/nHNwXnGOcxqvJf9HeECKfHkQAiUQikUgkEonk"
+            "PwfTFM+swUcz/tj8zewPYocCwNqi+aPHD7cWaDV3iJ0xLoaKPn811NwJPhAbo5QxEeTEJWMOUVcTA6EkdUYrrZXvcKE1uPj5"
+            "mwptXEpYgFVa+bQdSsr8ZTt/V2N3lzA26DrsK7U+Y4klGD1dP1yRlFof1c/vnoRbML+gfaVyNTyl3jKa0tKH+ljUvkjTlOY+"
+            "2g+taY91QlVa+yTU3SgjKQU+GX1nxJUSUnzwwA4cKOVvfD7bShmy+fyitNrsX/HZVLoCFnw+oZL2HSpk8wmV2g4jw+s+G0p6"
+            "UmLx6ZJsKDH5DGcR+FiuAQGZfKbX+bLDjc9nUFp2YPTZ7BDFnD7TQWa86OGHyafLbd5B8/oESjMsHp9Aid0nUGL32VBi9lkr"
+            "8fvMlbQ+w2dS6g/2iGc08MfC92+lPu1Z8zf3AdIvoHzG/DV1cfzz8Ph7VCKRSCQSiUQiOSU/gpsNvE2wqsgAAAAASUVORK5C"
+            "YII="
+        )),
+        'icon:chevron_up|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PUA/v4H8/QH9/gH9PYI9vYI7vAA1dUI9/gA"
+            "zP8AAP8A7+8H/PwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABMnfp6AAAAQHRSTlMA/QNUhW8t+wjYBQEQqwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAArP/6nwAAASVJREFUeNrtl9sOgjAQRMv2AvXy/78rNAoWimzb3RczE2OikXOYjdBiDIIgCIIgCIKohEgd"
+            "r6mY0Y9FcVfjBzcMz6BVgowdUryOIfHH9PLmRnrnr9Qh4ysYdnzxKR34wh0KfFFDkS84pRO+WIec7620Iec7Y3xukObPp+wl"
+            "OxT4JNmhwDc0ZQbbYyjx09erYewynPDNbkrNhlO+0JTO+TIdfvIFDBf85bPrMVzxew3X/D4Dh99j4PHbDVx+q4HPbzPU8NsM"
+            "U1xuYTx+bhiHOHE2uPzzP3YIlxW+BY61XGWGwJjROiLHXA5XA2tE213MsZfbrYPn/Y18rFzO3zuB6LkXAllb9xgz/zZYS/xL"
+            "+fNW9fhWcQxR/W6n5RgEQRAEQRAE+au8AMLXBn6LWUEtAAAAAElFTkSuQmCC"
+        )),
+        'icon:chevron_up|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCa/dHcv5DbPgAAP8+f/9/f/9DbfhVVf9FbvoA"
+            "//9Vf/9FcP1mZv81ZPlDbflEbflFcPlVqv8Af/8/P/9FZ/gqVdQ0Wvc9bP9Vf9RIdf8AVf9Hcv0AAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAkxMFnAAAAQHRSTlMA/vpUAQQCbwOFAQaFBQcy1lQDAgQXBgshBt0DqwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA+KyHdwAAAXRJREFUeNrtl9lygzAMRYViGwiEnWZp//87a4IzU1yoBZFfOjpvzIR7rQMTYwBBEARBEARB"
+            "iIJSUeN7YyuyePk2+joCdLGm6KAuk+SrhixOg4YTIiaIKZhzhPxiyk8mbEOloqw/cdgGrSLmPxuYLRWLfH5L2svntvQ7n9dS"
+            "sZLPacl7vuyWFvmYLi44LC38YA6Q8s6wXH8JmfYaBsWYn09KMq8h4/RzsctVH4uGk/0Rn59ZR+U1aEY/r42HpWHNj9uYWSxt"
+            "+AEuS5t+Zj7fbdj24yxdIX/H0p9+5gYN5fEZAn6enI03g+bz42a4HLUU9uMasmOWOoKfDUsdJX8g+dmwNITzDdHPhiUTbrg3"
+            "SPKzYgmbO2GAmupnzVIdHOFHQdDPiqWa4Khyigh+fEvYVJRDxvwvRvLjWaJtoAbSB06HAPoxQ02rQnyklJdoahjb9gb9js8F"
+            "1cOtbUdaPsxj7vxY2HeP0drATo7cIwiCIAiCIAj/im9x/w1W/6WIJgAAAABJRU5ErkJggg=="
+        )),
+        'icon:chevron_up|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd9AP1qBOZsBOtsBOkAAP9VAP9oAM7/AP8A"
+            "AH9/AL9tBedvBO2qAP8/AP9YANJVAKpiBtdxBPEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACY9KgfAAAAQHRSTlMA/QRUhW8BAwYBAgQu2AMECQMnqwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAArYggPAAAAVRJREFUeNrtl8t2gzAMRIVsbAImpO3//2t55WHARYC86Zm7yCInzFg3ATtEAAAAAAAAZMG5"
+            "rPHMfcVXvnxP9Ogr7rny7/Rti+InkM/jqSFTjJTEtxz+n/lDQ+Vy5o8zuFx+MlniOF/d0ipf2VKzzle1xFv5ipYS+WqWYj+l"
+            "0bYUr98SlXGDdr7nRUPnFP3YQYlfNHjN9Q8/G/eIGswVSys/9fy2UsOGn+fGEzc0en7mjVnFUsIPaVlK+lGylPYzW/Jkr8zw"
+            "p5+pga807PgZuS0bGj0/8wzV2Rn2/UzUJ7+Hu8BPwpLozNeJ/CQsdXp+zluqWpmfLUttJRggSP1sWQq7I3wW7PnZsBQEjl6K"
+            "rHBL/7AkUPR+ilnxsedtSbSB9k/idvpsLb0z62lVrfCQwcTGhEOHqv7JF4xh6a3sXy+H/r4duIaZD29RZ64BAAAAAADgX/EL"
+            "NXoJZDue1e0AAAAASUVORK5CYII="
+        )),
+        'icon:chevron_up|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfT/AP+4AP+oHfOrHfd/AP+qHfTQAP8AAP+m"
+            "GfarHfW2IP+ZAMytHPh/KtScE9eqANS2IP2fH++xHfyjIPGzIP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACGJvlvAAAAQHRSTlMA/QEDVIQCbwUBLtb/BRcGDQbdEKsnlQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAARdJEwAAAVZJREFUeNrtl9lywyAMRQXCAmPXWbr8/6eWqT1tcSAWrnjp6DyHe+F4WAKgKIqiKIqiKF2w"
+            "tms8UarAjtMHeF0AujUgvH8Y8xYBbad8Z2aT8H2+REj5Gx5exi7zNz8N4pay/A6WQp4vbgn3+cKWCvmilkIpX9ASlvPFLGX5"
+            "s3fSlnI/A4DP1yDrZwAM+4ZRND8psZJr2PsJSfl4yxpc+pHc/GmrzRtQKp/s98Uj0lDysyJjqeIHpCxV/QhZqvvZLCEMf7H0"
+            "1E+5AQX9rJLofMORn60hnLV07Gd759lza7AMPxVLrMObWH4qlqh9/vbpmAdLjDVcJp6fkqXpwlhA5PopWYqHS/hdcOSnYCky"
+            "HF0ntp8HS9OVswn8zPazszSzLtB0Tt7Xy5a4O5Pw62y9e+5GWJyLQA3PhZEgOrcAcY8KaP4j1jbGYvub8MwYRVEURVEURflX"
+            "fAJrowlI558GPwAAAABJRU5ErkJggg=="
+        )),
+        'icon:chevron_up|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMa1rsTCu9L///+3sca6tMq6s8m/v79/f3/U"
+            "1NSqqqvMzMy2scatqs66s8r/qv+ZmZl/f79/f/+wnLCq///GvtbGwNbMzP+wqr3DtNLDvNTButIAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAADA3VXAAAAQHRSTlMA/vz6AlSEbwQCBgQFLg7WAwUEAg0D3f8FJxGVqwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAo6RrWgAAAYlJREFUeNrt19lywjAMBVA5tomTkAXK0u3/v7NyFrALaRVXfunoPjADg6XokAQHQCKRSCQS"
+            "iUQiyRJjspavKmzRZDx8gOYdYMhVv4G3D6U+21xODqzWSmld5ulQY31VYBR2OOTw9/UVZuzgTAafqT52KPiV6qD+PMMhj0/Q"
+            "gVEp8smgFPgUWJpdyYT17zOwKQU+Hgbf8J5LdVR/B1DqaAZOH1/f1Lwd3Pf6BluWkdLA6bNHctNFM1j8Ep9PNX78GnZQFgyj"
+            "z5QhUPIzOD6feTIWpRUfeFTSSUqrPoFS8QeldZ+b0k4X6Uo/+iwjxh0Mo8+yBYs7OD6fucM+VYngM+3zTJqSIfisKJE6HEk+"
+            "K0pHPp90pabXJJ8nSrpvCAO0VJ9nSu2vI9waEHwelCgNAE6935woik+oNC7qT5SHgOlef6X43JWufg3+gTaU06i8aP8QcK6o"
+            "V2Z1xqPS+lLSLoQX6Kxtt9288KeztsOlxEel5WXL49WWNcZt3xOmrJFIJBKJRCKRSP5VvgBx6Q1BUJ1igwAAAABJRU5ErkJg"
+            "gg=="
+        )),
+        'icon:close|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PUA//8G9fcI7/AH+PoH8fMAqqoJ7fIAv78A"
+            "f38AzP8H+PkK7O8I8/YD5uoAzMwAv38Av/8H7/II+vwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACq1oZnAAAAQHRSTlMA/QJt/Y5NA0wEAgXNMTESBQQEZb8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA4f2H2AAAAchJREFUeNrt2NuWwiAMBVBCL1Strc7M/3/rdNqqhV44gXTNS7KWbxHKVvCIMVpaWlpaWv9X"
+            "dqhz+6fXaf3GdN3D2PP6u5aordF3DP0/nH5n7jRWgS37Yuqp/xubwdpLSyU+w800NFcPPZB9LWCaId5ev9sbw5ugBNYw+pTv"
+            "CR4QUd/Scg025vMan+7Yh+A91LHS0oeowr92BUFK/qNUnI1QEKDk+1TGWcbOL+JKgY+zV85hFFda+XBPu4hSug+mlOUDKOX5"
+            "xJVyfWJKAj6HShI+R0oyPvtKYj67SlI+O0rB+C5z/LWSqM+WkqjPphJJ+mwqyfps/QKJ+uwpyflsz1B9CfrMSA0RnGb4dfPO"
+            "B/kZbDB+CaVKvPzzGU2VHJ9mvQ0EZwh9ONmb71O997SUUvj7haXKVJ/h/IFSZbLP3wPD2TvFx1kkVWb4XPHsnejD/IfC90Gz"
+            "d7oP5x9Koo+QUiwf5irF82GeEpSfM5QslJ/XSuj4DszPqUrjfRGWD1dK8H0RmH8CJf59UTQf+krc+yIoHy7XwL4vQvLhUolz"
+            "X4Tn588MnPuilpOfP/34RuvrujPwG7j9c+fTnNY/Xna7M/u1tLS0tLSE6xc99Q7wadAPVgAAAABJRU5ErkJggg=="
+        )),
+        'icon:close|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCa/dGcv5DbvoAAP9VVf9Da/ZEcftVqv8/P/9C"
+            "avZ/f/9VVap/AP8Af38zZv8zmf8Af/8/f78/f/9HZ/dDbfsA//9Ebfv/AP8zZsxHcfx///9FcP0AAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACT2vVLAAAAQHRSTlMA/vptAQNMkAMEMQIDAgIFBQIEBBKFAcgBBdQCvwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAe608nwAAAflJREFUeNrt2Nl6gjAQBeAhEpCgYsG9ff/nbFxL2HImDF9vMtdjBn4hHkMUK1asWLFi/V+l"
+            "WqdL9pea6KKX67etxlxJM/tL+HrInJW6ZeiEPZmfR/8GvR6jVJIotSIItqbs3Q/dw6lszrbflv3E2j+hsusnz/7DZQveQJK8"
+            "JxR+n+zTnlHDG5D4leq/9e8DrhDR4dyeMKlUtdZPlKFv5EsonA9NKu2d1iP62JW0ciaMKtXO+jnnxXEnjChVnfU3J3xn6Uwo"
+            "/D65Xu8Ym1HhV+r6bHm749qn1PP54u7X00qzfACleT5+pbk+PiUBn0klCZ8pJRmfcSUxnxGlRsxnREnQZ1hJ1GdAqVUCPkNK"
+            "sj5DSsI+Y0piPiNKgj6vCfYe2gPyQu9ItOz71R6woiYVXd/Zf+BUide+sz6WKvGqe+sjqTLcR1rJ9VHiSu7v1xFMlYE+Nt9i"
+            "qTLQR+UbXSGpMtTnsf8UJKg09PvuT5XBPq/9GcvegT5w9g71QbN3uA/nH0qgj5CSLx/OVfLnw3lKUH6eodRA+bCnxPibjOXD"
+            "npJG1zdofu4qMc+L/Pmno8Q+L/LnQ0eJf16E5MOWEvu8CMqHLSXueRGYnz9KrPOim1K2/5KCj92rf4u+CCUdsszYi1uon563"
+            "ythcuP32mppGL9kfK1asWLFiCdcvjmkYEjLB398AAAAASUVORK5CYII="
+        )),
+        'icon:close|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOdsBOgAAP98APxVAP9qBeRuA+5VAKqqAP9m"
+            "AMx/AH9/AL+ZAP9rBeVuA+xpAtz/AP8/AH8/AL8zAMz/AAA/AP9pB99uBe2ZAMwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACeRMg0AAAAQHRSTlMA/W0BBANMjgMDBQIEBTHNMAEEBAUBBEG/BQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA4InQ+AAAAd9JREFUeNrt2NuWgjAMBdAWAlaEIurc/v9HBxxZQrn0pA1rXprnkNat1mOVSpUqVapUqf6v"
+            "8qLIj+wnMzxzXH/fau1DGWY/wftRttW6LRW4px9lv5/94I6MuupnZQqCrVU59kOv4YPurR6fOPtXqMb5WlOeQ6B2fADZU/Oe"
+            "r0voJRSjEKRUT+b3C1TAAh1RO11hV6maztdX1SFvwm320K5SM2s9oR87UpmGlOqw+cMHdb7ChlLlzDcdfrI4KxDgY4oL5zDy"
+            "K7k+Oe90PPuUFj7EPa/3laJ8AKU4H79SrI9PScBnV0nCZ09JxmdbScxnQ4nEfDaUBH3WlUR91pREfVaVRH1WlWR9NpWkfLaU"
+            "5HxeK3zOVzjdBX1eSF8azRohNT9/0FSJV+POF34N9XI+nL2DfISVmvX5YkrO71cmreT+fmGpMtSnP38qJFUG+wznD5y9Q3yG"
+            "88efKiN8Lnj2DvRh/kPh+6DZO9yH8w8l0EdIyZcPY5X8+TBOCcrPEUoE5cOFEny/ZMD8vFAq0PkWzT8U8j5M7ou8+cdR4t8X"
+            "efPhXIl/XwTkw6kS+74IyYdTJe59EZaf30qc+6KWk5+LsZ9xcUplafvNHdSv/r6TN3VYf78nInNkf6pUqVKlSiVcv4VAEgGA"
+            "DDiPAAAAAElFTkSuQmCC"
+        )),
+        'icon:close|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfP/AP+xAP+pHfWmHfCtHfizALOnHO9VAKqZ"
+            "AMx/AH/MAP9/AP8AAP+tHfh/AL+nIue3IP9mM8yyGeWZAP+uHvoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADMl+EoAAAAQHRSTlMA/QEDbUyOAzEDBQIFAgHNBBb/BQoFvwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAqBb9qAAAAdpJREFUeNrt2NGWgiAQBuCBySTTNNvd93/U1fbYAQX5wfHsDXM9DfmZ+AdRqVKlSpUq9X/1"
+            "YNZn9ndMpPm8/qnVmBdxYj98DR2ZXqm+Qldoyfyk9N/IqHddSCNfqqbq0w/dr27o1fIJ4NY1y3ylno8OAjXLB+YV4j6f+QpD"
+            "sheIK9XW/GmBBiHSX729wq5SY89XhhAiGpwP7Sq1TusV/RlpuihIqc6bP98Gd4WAUrOaX8NPml5fAwM+N75TymYRVVr76KTd"
+            "TkeV8n0wpUM+gNIxn7jSUZ+YkoDPrpKEz56SjE9YScwnsGuwmE9ASdDHryTq41MS9fEqifp4lWR9gkpSPgGlUc7Hv8J10HcS"
+            "Lff5mvelh+h8d/9BUyVe7Xo+lCrxqrfz4eyd5SOs1Prniyk5PuP1Iq20fn9hqTLXZ9p/vpFUmfv7ee8/TIJKvve7Zjkl//sd"
+            "y96ZPnD2zvVBs3e+T8o/lEwfIaVYPjyqFM+Hx5Sg/HxAiaF8uFXK/P7B/JOrdLNPQ/bzz0Yp8bwomg9XSunnRdF86CqlnxcB"
+            "+dC+huTzIiQf2kqJ50Ujlp8/SmPKeVGfkp956e/QB0HTs6rMpHVSP/1d6kCn9c+H0Vyf2V+qVKlSpUoJ1y+QbxCZZWu26AAA"
+            "AABJRU5ErkJggg=="
+        )),
+        'icon:close|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMa1rsTCu9L///+6sci+ts6qqv+qqqq2scR/"
+            "f3+/v/+9vb21rcSZmZnMzMxVVaq7tMqzq8G4ssf/f/9/f/+5rcUAAP+ZmcyqVaoA/wC/f3+2p724sb/DvNPIwNn/AP//f39V"
+            "VVW1rsS+ts3Atc4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADKfm5VAAAAQHRSTlMA/vz6AW2OAwNMAgQETQUFA8k2NQICFgEFAwEEIyTb/wECA2W/kgAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA1OfH9QAAAihJREFUeNrtmNmagjAMhVNaZNfBbXQ2Z33/V5xS1EEBe1riNzc9N96kTfMX4iFEQUFBQUFB"
+            "/6f3NFH3jN+kRCq9X7wOXa3mBK9I2ni4hjWtainrrFmIaEGrbxMPnmhPSymFEDImhRyqpEqY+C+whvVzLSOtJgNwdXPKpDDx"
+            "Yvv0AV3AUi/QJzIZCjuf7Bxe6WqQGzsmaDNYKDV8ztEV7YAEj6qs2yXCTml+Or/J8qKfD0C5XhR1MhQAnyZWztDHSFEsuzWM"
+            "Uvrj47R/c8+XGUYodfmY/eE3TV3XUAB8HpLcoRkVdkrXfHKnbqcSGyV/PhilSXwAStP42ClN5WOjxMDnJiUOPrco8fAZp8TG"
+            "Z5iSroGLzwglRj7DlFj5DFASrHyGKPHy6VNi59OjxM2nT6m9bD4+xwwlxSKKzglmucqJVd3+o39jUrz7d/oP5JdctbjYH3WV"
+            "nnwE6io9+UQRO6XFhf8UImKmdPH/dZiBrtKLj+4/P4S5Sr/nR/eHz3SHuEpPPm3/KYiR0tD/u91VevM59mfMe3vygb23Lx/U"
+            "e/vzcflC8eTDRMnmD6dSsvvDaZQg/zyBUgn5wx4lh8/kCvKHPUpgCXtaov6w8Mpg5kWYP7xylY7zIsQfdij5zIsQf3im5Dgv"
+            "agT5wyMlM1KD50VVM+PT/nOP+OeWktbBZV701uyPvjrJKR62q4q2WfaqaTnGO41+ifL7xRNtyiK9Z3xQUFBQUBCzfgHXQRq2"
+            "Aju62gAAAABJRU5ErkJggg=="
+        )),
+        'icon:config|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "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"
+            "WvWNAAAAAElFTkSuQmCC"
+        )),
+        'icon:config|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:config|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABrBOcODRd8AP5sBekAAP9uBO5VAP9UAKoYDC1t"
+            "BOn/AP9SB65mBdtuBOw6CXdmANJtBOpnBOIoC1B/AL9nBd2qAP8/AL8/CYJICJZdBsc/AH8gDD0zAJlVAFVbAMh/AH+ZAMwA"
+            "AFUAAKo/AP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAPnUFEAAAAQHRSTlMA/v8DdQGUAwP/xgH//6z/DEsu/wQpAwT///8E/wUDDgIFAwMEAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAamKSFQAAA01JREFUeNrtWolu4yAQxcEY33fu3u3/f+NO4mDABgfcTKWVMqrUpDbzmOsBQwl5ylM04Z8c"
+            "fhD1a78eLxlpw7IMW/iApD8MrhLiIHCh/4KA4KWYtMEoLXx9vAGRBIgQTGBfqQRIv9njfXRWAWKEIMep6iL6S39wypkPgGnA"
+            "QsIPoylzBWC3AZlrQZG6CRsYxNwA4DUKA2riVoCM1ENChrFmgxWA0XgowagmDm764O+lUHNWjbYBZPQsKqR85x93AahSUKEa"
+            "BwsA+D/0yS5wkNSjIZgBNP1BcN9JO9IEOsLgJcp/NABORcKp+oMGFCxLrw8AhBrm1O/hkQZAyL6H+dez1/u7nKZZcLWBArPB"
+            "UqP+9bLsgBWT+V8suM+CdTBFIKSJgplEDTyY6IcYOGTRdFDYloFRynb2qgNHsew1ClZK9Jo5VFrG3lYiRG/MjSv4zEtOAiu1"
+            "I6EyugYhnNLvMl8bEYpTDnIqLPo9NjMmG4pjl2yuknTH4jfzvyJMS7SobtpvGFVhKHivbZxuQ66pv0Lkq/1zK7hsKxUcQOFE"
+            "/2ZzkM+3mf8mYMdl/VYbo1SypvnOV3+vkN5BmTiI/HZQSK733Lfs5cKWy8jmENoil/HOJX/v/YJMyRiBIpl5ZPRZMubS1oHm"
+            "4h0D7h9EYYvKkDVjVlUKT4ixhO1iMwORWHlQTgzIAyXzC+G30YRSmShombMS1G4blWkZCRG6jmKqWmUVwrDjGAUhFyXtvK4z"
+            "G791w0znDwbLOhvzZdbz0YSBkmmA9dgkhZW79fPR1kLCp0k+KnEenpwsA7faKau2LgC5Ps+863Ldtty6PNRaBpWLAC9KREav"
+            "vywClGomoQOguwg/yOhpil9ogiqk+FKFMtRIFTeyE7KPfckOhoxCzFuwC10bdvFudK3u2810/QcLzp8umeiLPv62BX3jhb11"
+            "xN78Ym/fsQ8g2Eco7EMg9jEW/SCO3krAboagt3MWGlKKFen6hpS9paYB/KxuqVmbglQDiMnapqC1rWkB8G5rWhuzNgDvxqyt"
+            "tWwF8G0t25rjdgDf5rilvb8A4NveN983LAH4XlDczS78O5z0/Hj97FsF+Hr8NRf6RR36VSP6ZSn+dS/+hTX+lTv+Pw085f+U"
+            "fwmdNSmODcDVAAAAAElFTkSuQmCC"
+        )),
+        'icon:config|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfMODBf/AP+qHfSvAP+uHfgAAP+qHfeqAKqt"
+            "Hfl7GLG3IP4ZDSd/AP+mG++sHPchDjJaFYRKE26NGsqmGO5VAKp3ALspED4vEEZVAP9tFp2ZAMyVGeydHOOZM/8/AH9VVapm"
+            "M5mZAP+REtqeG+q/P7+/P//MAP//AABVAFV/AH8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABOUO+VAAAAQHRSTlMA/v8BdQOUAcYDrP///wItS/////8VAwX//wP/BQ7/BQQDBQUOJQQEBQEDBAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAABy8KgwAAA2FJREFUeNrtWglz6iAQBjeARnN6t9XefT3+//97xCQcSVBI3c50pjvOaDS7X/j2ABYJ+ZPf"
+            "JkKgmmf3TL4Q7Vtv1xcgWRTHUSY/INmP6EkiHAQmGvsSQSCwNCMZVZLJy+s7mGsAjuBo+JxqgOkGwQtfJsAMwcmzqUnRN0cA"
+            "7B8TIQBCKvhjQnp6S4UvgGgUwDehyDqP8jX5AD8A+GgU/IgDcqgDMtpaj+QEgHRbpyA/+CCk7CVenO5f8AeAywAAD7xRiF9Y"
+            "6jGA5napEJF3cQlAvJNIKXhEF5C1tiPLmo6NYQBgJDIU1hcRGMmphdCwlDJmATRcAFj2aX6xhtgPVCHcCRnllZoFIO+UmSLu"
+            "erezsBHULEklOdWY31bTzukH277HCAQ50C4CITmnPeG5/KFjnx6IuOxlFRRtLGUxHZQ4693qkQgAT3xBR8mCP4FHpgE88nEA"
+            "/BH8akXPdX5iJs0FhOcxCBF59i7Y3fRRsppLWTnsA4RMOAMIt8ticpJiefsNfpp06KYoLZOJIUlJ+wkfNmnaLM2LSUeK+Wh+"
+            "WgRjoVXKZ7bty0tjEFm4fXLDdP4uJ4Oy1DnNbkLtvxlFrzQefLczhlIaRe4tcCOz1SvFuaK9XB0pPa5K5ZC5rt/bMCen5FU9"
+            "XdFjRHFWqG9eSerBupCurcXIg7L2b2JGDZ3X32mSqjxoRM5PQx6plvybjb5WLk46bFi8JcrNWrOy0lsXVqu5jMfTmLei8rfH"
+            "j8WSymmlWBnJ+qu8Kq8Gp4Flh+yOa5aDE0N/lwXO+ll0ArITvIWztoJzf2TXz5qJVcgvA7use+cAamcmx9bqft9aPCZDzjeG"
+            "cG9FUHwWYNde7ieTfft5dxYgNiMJHQCdInwno4cpfqK1pUJLaKkwVAdLRV3sZq1sN6HFbrNVyoPFrinXmrE8rFznBifCYwJF"
+            "mXB+dMpEn/Txly3oCy/spSP24hd7+Y69AcHeQmFvArG3segbcexWAnozBL2dc6YhZYxierWGlNFSswDY6JaasykIFsCMjG0K"
+            "OtuaDoDgtqazMesCCG7MulrLToDQ1rKrOe4GCG2OO9r7ZwBC2/vDBxTnAEIPKFzR9YNnONMvhIPGjQnwef1jLvSDOvSjRvTD"
+            "UvzjXvwDa/wjd/w/DeD/7eFPMOQ/peg5a57AEN8AAAAASUVORK5CYII="
+        )),
+        'icon:config|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:edit|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PUA/v4I7vAH+PkH+vsJ8vMJ6+8O1tYD6eoH"
+            "9fcH9vcH8/QEvb0I2fMAqqoH7e4Af38Aqv8ZzOUA/wAkttoAzMwAmZkAn78N5NYH7vIF7/EH7/IA/38q1NQk2v//AAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABpE1muAAAAQHRSTlMA/QP7sNUzLAsRcJFSBQoDSgIDCgEHBwUIE2qAtgIGBwEAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAASFo0vwAAAr5JREFUeNrtmNuSpCAMhkMERNA+7PTs+fT+T7ngiARbZ0sJF1Nl+mKqa9o/5DP+RADOOOOM"
+            "Mz5y4OA/FeWzP/xxh6uV0nW1MiB2UvhQuk4GxLsTovEfUScDghUxamSg+jUyGOiFqJcBcaHPnMFL9eH+1srg+9OJ5+DLgFcZ"
+            "RRtaCFcGwr8RSrLXMGCnqKZkrgHBUMkWOt4aEI1c3NqBswbEwS36U+clFWbIDYKf0po+J6WsQStQQmoQUrJTQrhF/UbIy+98"
+            "0eWUEDR5gDvEl1wyUfL/RjywAei0ftXCFfGyRakR/e4SEGaDaIKav/4TvOY1/E0J3d4Eo35cf0S8pKTTEvYm8AakktQNhvhc"
+            "Z5TU4T7KhQjfBaWjBXgDIjKWXrygFHu429VF/sduQ/+J0qQPu/W322OklOubnYCowTl4Kj6vIejjcX35WLkYoT3OJzdQ+WdV"
+            "f+7/Q3yoAV3W16+SCe3nc0sGrdaKX+jv5tMqYqBb+gV8WkXtkp8PNSDNzyf092ygPT8f/EpcpufnkxlQX4HPQAzIsvOBazKI"
+            "Jug/ePlA9gq2YnCFfPyvMT3A7suG/nE+fsu1acIy/12/wf0zys/ZoBG4+YQWQvWOwZXyyXaQ736i4+YTbsGc4Pa8Q5by8fE5"
+            "7AIbFlrOZxT5EW/BN7hz8xltKI4JyzGcg8+0D6xOQSx8skk6dzkWPrRLF+8RPHxyp6P7JBOfaZabFmqmBztEmK8Y+IwJXJxU"
+            "zDBKjzuE5uFDzpu8zttzh21vnRQ8fEJ0cTOw3Sitspf7Qj7ZOErfuo7Pz+9ul2v6pvRIaPVERTDxmZqo2cwgyw/zk9XlS3/T"
+            "N+XHfk8VpC/KAsux4spNVtJa3XaAHAejiISRUtL1GuezA5aT3cd4MOOVba+7X/Okgch2Ng2gPQ/Dr5zciLpojagofcYZZ3zY"
+            "+AfEWRcbGJnISwAAAABJRU5ErkJggg=="
+        )),
+        'icon:edit|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCa/dHcv5RVvo3Z/dDavdFcPxGcfxEbvo7fv8A"
+            "AP9/f/8+aPQAf/8A//9CavdDbPhDbflVqv81WvhFaPJEbfr/AP8vWtVmZv8AVf89Pf9KdvNEcPw/P7////8/f79EcPtEcPlF"
+            "cP0AVapIbdoAAH82TegzZsxVVdR/f38AAKoAf38/P98/v/9VVaoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADFXOXqAAAAQHRSTlMA/foECzCz16wEAQIuAgFRb5ADChTOAQoFAwQLkgQBBDZNcgMHAgsFBgIDAggEAwAAAAAA"
+            "AAAAAAAAAAAAAAAAIz7qIQAAA0dJREFUeNrtmdtyozAMhoVtMJhwhqY5NE3S7WlP7/94a5wAckJ2lyAuOoNuMplOf8mfJVl2"
+            "AGabbbbZvrLxp1Wwm05enT7iqfRf4fvR97cliGn0ox9vHtMmF8Cn0I+D14w52hhzIZhifyE1+lN5WLf6tQd6Sh+QtPoTrCF+"
+            "tPTJPej8TxzbSCnFu3LrOFce6NYQLf2OD6P3ECD+rPLJcymIC9nFvwefeA0RFB5KIBc4rQcVIsGT5JKS0i582l4VgCBcQ4Aa"
+            "RBf0hszDtT4tJStB2V8o5ffpC6zv20FvcO3d6WGN9T2+tIO++Brdw8dFBVyouPRvUqpEOFi/0PqNApMuvERRcUGpK0CWDIYU"
+            "gZCtvmMSZQXf7DV0XYNlQ3OVQykZ2kTz7+EFJbftUYMdhPAm8fqfzsuyKDkVQy0qHNaACotvO2hZlFDtZbAb1oDWKNAUr96i"
+            "1NWI4EPGScUhw/qFtfmYUlMjopla/0+/wPoZ/LL/fEVJ1+CwMrMmrExDuUwAJXw7/gd+bwNlPvTA3cDC5sPvb3ClutbPwZVj"
+            "+OAGxOPr7H7U+mwEHxS/LHuCE7Cw9IfxWaHoan3ew8fSH8iHY33dLgNiPitYVrjBcWo+Ch9SSU/84/iE/Oc/9MfxUQo3iKTn"
+            "pjqOTyzQBKcbnCDmg66QRv93TMtH6ye4wQWKlo/u5kF7c2Hb91AR84HnDhDziigk5lMTajK0Xn1EzEcTeticS5hJoQuamI/p"
+            "Qex2go7mU29B6yBRATUfbe9tkl63uPF8zDGWdVvwSc3HzEHnOY5VKiTnU5dZM0jrIs7J+dSPiKLqGxNp+JhRuplz2AEzoOFj"
+            "d7o9msKJ+BgHx0ZoafYkDnPO10R8DKImS6uP50A8n86CF7ci4VNH/HJudXoUNexL95BufYeGj7lQNkLHcpGkmSed+oHXoeFT"
+            "E3JbLcmYpU3Ap3Zw6Ll2OWR8el9UHDI+xkHG/qY/+uGPg3/LAdMn9Eg+t1ZgtprJFCAcq2/NRI20U3nH1HULUBQ/p6jTzfeU"
+            "obLys8N+c347CBSBfn1793TU0svSxBWfzbDN85BE3hwI4O7dcnlWDuiUu7uBeSXIRcDJtZtjOQ/jaaRnm222L2t/AIntKVAL"
+            "+6TeAAAAAElFTkSuQmCC"
+        )),
+        'icon:edit|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd8AP1uBO1pAdJqBORvBO5VAP8AAP9ZANBV"
+            "AK1mBdv/AP9qBOVsBOhtBOqrAP91ALw9AP87ALsAAH85AJx/AH8AAFUAAKo/AH9VAFVFF6JoA90AAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADpBOhdAAAAQHRSTlMA/QOwCzLVAwELBSwBUHCRAwYEBAIGAgMDBAMLTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAtd8CjwAAAs1JREFUeNrtmduWqyAMhiGcFcW2c9in93/OLXa0BGlnifFi1jI3czP+4JfwJ1LGzjjjjDN+"
+            "cpibufjj5N/uf/xx+p+9EEEyOEYfQAo+hlbMHKHvgQV+D8WuR+SX9ZwvK0hy/WuiH1egpuRYxzlagZSSl5k+MSXLVvqklLyX"
+            "gfPCClSU4CY4L65AQwlSPlqQU7p4qVNNQUzJsr9Y0glSShacyMA3lJQ8/A6r1F4IKQEyiHu0hJRK+pSUoHCAi5QqV0AGJMQr"
+            "SkOdQaf6LpPMKEGNvkoOsLReiqeUtISKBpDqt6wBfCIwpW4zJGCpQbQxjU2e2sQ1wlZGhmEDmh6HjFKrqxfA++/YbR5cECVd"
+            "nWVsQN3j4YxS8gJ+mwGlHaZPN5dRmmtYmi0LWMNCqm/weOfEWj927Ur9kNffmpJw2xKAJqyxOvKXB4spCWdNtYEKW4AL6RGM"
+            "fJp6gxsNYvUfA1O6ng/anXYeCjvA+lv5pBNK6UtDslbX8zHp7nTp4QHrb+SD9Iunfx+fhjX6dR/cycc+MSAiPmDev9Hfx8fa"
+            "1CA68voZDTQ8MVASPugTMhqop+Uz6nfI4Cwtn9HNIdF/X+vv5MMuCSAxzifEfCKhpUIFMCDmE0sU9GKg66f38okv0D4KSJLz"
+            "iSlYFvhngZoP7mIri9vPZ2rz4ZGCD2o+05wyF5HOCFHwicfM6fIURMInXiIuky52ORI+U6dvHzZtqPlgp0v7MBEfbNVuyomH"
+            "wZgrEZ8J0aNKLwBfV8d/FA2fuONfc5WK++efbLs+CE7DZ8rm4kRSRWmdz/97+OBxVJe+j/bxeX4hQcXnyY0KFR9UREfwwf2y"
+            "oN/s/7HgxRvonhH8GGFKSdai71Xr4kRJcDOdXv1oLUKnYL47oNAfP1RBTJsO/SgN87BtBhr5qSEwpZRsvpSBTnl5h0n7Y4BR"
+            "nVp7bssD+GOkzzjjjB8b/wFhaxscEY9kEQAAAABJRU5ErkJggg=="
+        )),
+        'icon:edit|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfOwAP//AP+tHfikHO+vHfq1IP+TFtV/AP+o"
+            "HPKqHPWrHfaYAP+lGeqqKewAAP+bG+qxALGoIfJ/AL/PAP+qANRVAKpVAP+RALaLF7l/AH9/KtR/P79/P/+dGeuRJNrMM/8A"
+            "AH8AAKo/AL9mAJl/ANR/H59zF9B/KqqPD9+cIO6ZM8yiF9C2JNqqIPGqVf/UKv//f/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADppltWAAAAQHRSTlMA/QMBsDDV/wwCUHCRBRQLARQDNAQFBgMDBwsCCQQEJwoFAgMEBQYICwYQHwULB04DBgIA"
+            "AAAAAAAAAAAAAAAA4dep+AAAAv5JREFUeNrtmdlyqzAMhm3LNhgcsjRNcrq3Z9+X93+4Y0gIEpBmiMVFZ9BFZtKGX9aHLBkh"
+            "xGSTTTbZWzZYqRWMJ+8OXsbSvxXvc619IWYjrR+WWkqZWDNODPDw4hNZmRFqBAdK5LK2MTxg/dIDN6WNyKQkHlhjgFlLn9lD"
+            "wNHWZ6UEMPdS9njgigG+6kSO6EFhPlazU1rD0mJNHA1HDE58wZJXotCslMB90i3wNzQGiEygD75za1NGSqFAJN3k4aNECxA/"
+            "JdWzgTkpkQKkNTslsn79c0MXfUOT112ib9AGXgK0sOCvduYuaABY34iVc+lpStlgSCBwgXgsr1+JdzQG0XjwQx0oUViMWO13"
+            "HaVk7MUOnEgtjn99+DOlZC++y0CEMnFd/6NFqbbED9tr4O6RTI6jb1E66OtCDXGwUMJj/TmBRynt98h8ECAI+vL03etQSnQ6"
+            "DJDDBS7AhU4FJzEEfRiUQddYXy8Aen5xRfkM1McF6KlHP5QQezkfhVaX2HQBPSWW6g/jQ08ohTijP5gPid5+77k4lo+xr3eR"
+            "OD478c2+3mnj+OzgiRSgv8x8QH0+00Di+ISE9Fh/xswHZvdIP+/Rj+MjtvgEFwo08PKhG8yf0x/MJ0RbIP2P3QIUySfU+KaC"
+            "6tQ5Zj7lAo8ZqpfCMfMpW4iyxxNc9+pYPuSQmItf7HzCY17jIFsobj7BfjRJ2imh8XyqNumbHnPLzac6B9VJZFs9koNPuc2O"
+            "B9HWKYiFDzmpk2MiD5/qpGV62wAPnwrE7yaJHAqMhQ99GE73G9sp9eeBiU+11GOWbtbq2e1XumXiUzrY1lmqq+9pYbLca8nD"
+            "p7S6GST5Xtq2ny9i+JAkkrZvcBDHp7wF/QMJLj4nJipcfCoHPjntIJYP7Zc9+nfxg0XyzIfYlPc853jd0Tt1sjrPjQkHAI7B"
+            "KMzxYMZqn5minh2wjKcdVIOZoJwH6UO1+6eUclzT76BjzGNxd3CnFHC/fXCr6lM9M6661ZZ3QXnEF3CTTTbZW7T/Nm0ep+zH"
+            "KX8AAAAASUVORK5CYII="
+        )),
+        'icon:edit|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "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"
+            "Hz7qLIT9eNDzAAAAAElFTkSuQmCC"
+        )),
+        'icon:gallery|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PQB/f0I6u0I9PgH7u8I7vAH9PUG9vcH+PkH"
+            "+voH9/gJ5ukD2NgAqqoAysoAv78Aqv8Av/8H7e8Af38N3usAAH8AAP8Af/8AmZkAzP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADWM2ArAAAAQHRSTlMA/AQxNUT8T2yx0o4TCwMGBAMEawITAgECBQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAWHClXwAAAs5JREFUeNrtWYly4yAMVYTNYbCdTdq9/v9DF9/4CIdIZ7ozvJmmTUz0jCWkJxWgoKCgoOA/"
+            "BiYjzTjxnuIWPsbFJu3+zWj9EXUj0Avd3JLRaNEDxtgX6kaEEmEGBGlXcor54UsyxDDZz0CA4QeIWyaENeIJtLahPZ7tMTWt"
+            "J1qtg/PsDww+RyOofAL1mgDBrPEva1EnQNRrcDTmJQNCtbkqGWt4VB4Ctixi6clu+24UwbwId7+8B4hEYF8qIUUFwRRAI+iA"
+            "TXlJm3AKIBDM7/kUGh9vJxjP9ZooA24gEcDTOXY13N9MgNi5hUHD33cTQOvWNeWP1e9IYA1qh+AJ/fudXDsEzB9GtB3gnL05"
+            "DxZb2kFDs8SRxq84yfbnj2zi5Ag12Q3ZrqoiZCGRYE7U97C8JROMMnt+0+FXEExyyUilBXj1QgaBVTPjmdb9UVRtTy6HAOd6"
+            "zk91B7dymkGAq16wmufTJbYqRErxc45ospMduWoZjHNhEsrKrX6EMD3IYbWElE22ylFaVIKjfStuJ111h0+1bWtwNVG2iLN8"
+            "Hq71wJrtIw1IzUXiSqAPF9mui9NU2SKuOyVxumCzOaXguGakdhj0qY0T6Tt47O0DaG9zWKXvYG8fx/6Qnx7X8klTpxGMf/PN"
+            "fgvYX3Sg6qKni9xBde5ND3sYfLFblkTArnrfY1jJg/JIIKgb10x7lZgmx1x07lEEr3r3kYEvpwHxajaQSCCPJYDNfp3s25dO"
+            "7x2dRqB/HYq9LQJDllNrL/mB9313nUSgz5IXobNtW+dWpP0AIoVAw6vx3KGFdRlYTCO+5odIuMnV14ibXRJWLB7PW8QoYRyG"
+            "ZEN51ZPONe8X+vk7sK72idjHGx6RV+lnjwSHwPa305PW4ZxuP6TyW8rQd41QAeFGBUzFJMkVSpqYwRJOrUaVDOwAosbvv4nT"
+            "/Zi5WM7/J6h3VVBQUFDwLfAPoS4cKU/Pix0AAAAASUVORK5CYII="
+        )),
+        'icon:gallery|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABDbPhGcv1UVf5BZ/N/f/8AAP9BavVDavFEcf5D"
+            "bPg2Zvg/f/9FcfwAf/9DbfpGcfxVqv9EbfoA//8+Z/MyWfdEbvtGcftFcPw9Pf9Qe/8vVc5FcPwAAKoAVf81ZM9mZv////8z"
+            "mf9VVaoAAH8AP/8AVao/P78zM8w/aPE/avc/f79ISNp/AP9/f39mmf+qVf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADOeixtAAAAQHRSTlMA/fUDMgIBSBI3bQwE0wKwsgOMASgLz2uSBAsHSwMDBwUBBQMCBAMEBUxgBAcCAgUDAAAA"
+            "AAAAAAAAAAAAAAAAK70iSAAAA05JREFUeNrtmelyqkAQhdueBWTYF1E0Mcvd9/d/utugBNAIzIA/UsWpilUSmI+epedMC7Bo"
+            "0aJFiz6wpLZ0Go+EyTuJaCTEpT9WKFtLqmDnRwfFYG9tvZW2vK21BzbcPQlYISLqA+ih0IJEDr5/btJ6zciHYnDBMW6+Qjj9"
+            "48DAmtQ+Eay+GKRUm6mAjepZEtMDGAiBQYDNnNBU/WBwGyDA9rAeLEtT9eRAzwZxMwCOb3Fqq+5d5DdDaAF4UrBKu4yxTLFB"
+            "FQnXA5xvEqdoI384wRgBqHlu5YcUQNwF8AppWM2QrQL/DgBB37FePvBndoAU2aaZ3YzNDugkPpq4P2cGyN8sbAFi2M0NgMxr"
+            "AcLyyswA1gYEswPgn4yxvZOo+Qf5ewvApZh/mn5psrcD809TkM92WK00xJiJe6QKCd/yzcmOPN8n2ZUuh3NOWWPIexoC6FrZ"
+            "NZ+Zr5jr3gUAkpEVPqXSPnNrDij1CLYTbmkb9e8D+AuWV+4K8fHyUaFeXDkZ4NJ+Xl3HbdaNISo/fDER4DZuDEO7ZT39Z+BO"
+            "bn2qbjUHFG23h6F6S0kUi1N2XFjdawxwu26yJLDzzeq0XZRO69EY4F66VfQ4PNE/dpDViQqDjAlDQHHthtFLqZeOkDY+HLfA"
+            "dkYA9z23fYqBtzajkmCbAKIbbp4MwKF7zqJsbmAdO6cFdJrtDVfxCq+Y2oBdp/0cYNv6eh0V1wVk3fcHV7x3Pmyi8jTtO4O0"
+            "0/4epLomYHB9phsbAW+G8ewoJLskkBtbGwLSbvs3lrXz3kQbB7C8dvt7eZlY64FJoqt+GwXovmbLcb00BJqZTwS+GhlNALXf"
+            "Mb0KUu/kZCzYlYEl7CFGcwDGMpMX1QxennrC9Wm7obQd7QI0BZRp7HKnj+D1kB/2zc7jw7GTmDQANA1V5IsLueUeSZ+1fCXS"
+            "tg8fD6D+H6vUGwMQoDadZZrylI9Smv54e4zOi2JEMUS71rUaUQyhcYtNyznYWd7zR9AC9RWk3BkAVl/VIZpYEqwm9tfequmv"
+            "aSFQ+4+9B4kEVExrxqxyiugdIEkGCr+UzjjPQxNAkCvwB+vjskoxD8War7XE18XDyOI45R4GRmL++HsToa1k+VVn0aJFiz6w"
+            "/gP5PC/vYEO7UQAAAABJRU5ErkJggg=="
+        )),
+        'icon:gallery|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOdVAP94APdoBORqA+MAAP9nBdhtBOluBO1v"
+            "BO5tBOtmAdFUAKuqAP//AP9YAdQ9ALl/AL9/AH8/AP+ZAP8AAKoAAH8zAJkzAMxVAFVVEcxmAJmqAKoAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACjuAcYAAAAQHRSTlMA/AMHNUkBKWyx0o4NBAMBCQUEAgQFAwIFBQMPBQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAtRs+2QAAAuBJREFUeNrtmdmSrCAMhtMEkEVFe5mzv/9rHtTuFmxFAb2YKv+qqepyyWdYQpIBOHXq1KlT"
+            "31g8WjHGa0z5Jqw3Qq72r8JoVc9XV0WgZVpdoqU0a+3L6+MDTF4SJRmsjlIN4pIhYQ2EJyrPfkcILpAK2CVTDKrQ4i9VLkCV"
+            "gS1B8h3oXCABgMwHyGUAwjhCgkVKjGO0OM8E6OhntN6jSxddIFC8HioMkl5tQ0jz/B0SmvHdAIBOvwIHb+vbeoChWzyYPmTN"
+            "UyYYBcBDABUUw7LS5RohCYDjnNilcdsdwNHZ15LUuwP8wMfCp0kCgGPl7msNv/YGQKP8CMD3Bvw5FmANau8kKfefZDd4U477"
+            "L1NnlsVKwpC00bgpXwRNjtjJNgf5KdSQjphjgp2xC4fSLtbxYwD2Wjc0LbkhueIhAOCVZQy2//EjAEO6hEJqFjoVsgAPYP2e"
+            "1n+nSRXi4zk7OYBxw+nK96GP4HjLBFydDS3dkw0NUCHYj/7RdIAfMCyhfN8YzgvZZxHJAJxkkxKfdwi8trnqLqUCrh/ZqqL9"
+            "KLXQvAOVbAgmpy2f2bAquhwTCuWeduSeBMDZbLsnFF6er+2VBEC9lM2zjxsCTDyg8cwI93jTM8xoQOvbB9DBsoAWkYDJ93dp"
+            "cLA+VCwOUI2/e/sN8HKGIGdquk2AYmIfh/tTgvYeiwL49he2tZhdaJsATHnjw2cDk3XMzHQGNgGWaveHQ2D9Sf0595EAAXe/"
+            "En3tYQb3zjFDKp0D0OP4DLJBp4tykr7aHjfSynSA/kx5a/htyzbnbHPL681l7Nt+Wc80t/rTeFSJ1CUU2z0Qm6twN7guezD1"
+            "VRbbJS4bWgl2vPdohnAS6HfpfECoq7ZLOwcDDanrDgAW6gnUuS3BbmG3waZpJXPtB2tRW8eUOqMtqGwlZNb6voC0EEl+SFGu"
+            "V0IwFKtfSKOFX+AH3iXdEAkkiUT8V8DEt/cNnDp16tSp76v/aQchfCmnky8AAAAASUVORK5CYII="
+        )),
+        'icon:gallery|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfOrAP+mG+7/AP+mG/F/AP+iGvCcGuSqHPWt"
+            "HfiuHfqsHfcAAP/NAP+YGeW2IP6uAK5/ALyOI9qZAP+PFtmvJfuZAMxVAKp/AH+/P/9VAP9xHMaqANT/AAAzAJlmAMyRJP+Z"
+            "M/+wIP+/P7/MM/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADBxAYWAAAAQHRSTlMA/AM0AUkCEidssdKOAQUT/wMEDAUPCwUDAgQDCQYBBQUHBW8EBQAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA1uu+jAAAAulJREFUeNrtmddyqzAQhtdqWI1i3FJOcur7v+IRmAACLJAEF5nhTzKT2LAfK2uLNgC7du3a"
+            "tesbi3jLxzgiQc+09LaT+UHXxFNX1Nw6KwTvVMmDt6Si74AWOApUHAIlKJD55+eHCPE5H17j7FeEV5f9AughUtQYeSpNShkL"
+            "kCXRjg8g2oHKBeQAiHiAeA5gkLUrxKmn2s0hM2PomQO489Nb7eripy70AJigRlfz/Q/Ni2A/QHNRkyQRmw/QIIAxj+kfigHY"
+            "JoACjo9tpbI5QhCAtH/nZmu8rA5g7NLu2lwgtDrATqwU/q4M0Ozej2sFt5UBBC7SzgB6bUC5LcAEmbIqydpLZEpTP3ljTdYG"
+            "aPYm8q9tOldswwKNXL8Iaq6pCksVGj65XNaOhCa7KtvhKtdpvQmgSdQnxH4jhjYBmJbWLP9jgQqyBeDRLmVcKOqqClGAFGgd"
+            "0+rnsKkiadpsrxhA1y0N605tm7FIQL8bE2XvZmYKEucU6pfCAamVMEQG57aLetQLUV8bvk0H3aRI4K15oxRNOU3q6hQGGHer"
+            "EhunqsPSRXRuVUESBEgnuuGacAPcFYtcAQoDTHfb8mgI2OrzFfwKa1vosw6djg42JKSr6JvhKu898QTTG3Cy7QMo57EA+wKS"
+            "gX2TVp3nQ+nZvvd+r+3/AHKbIIiJM91CD2z76fQZWlmXeQFs+2Q6rPnkRl4EoNJaHz15DDX2ycRkYBFgvD7j1EchNZ6dRwRP"
+            "ALdLwLmJ4bw6D+u6pN5VDEDBoCMyF4k2SVd6QScRDlAwGgwguFNOT51jzG7DfQAmTZ4RG6p2ifVePzMr9XkA+OJT+FEuAfRH"
+            "CXWYHrH5mpBp9oYvdVvJMUpYaRjy4Zq2qHgA33qckzhmtMUKAGenj2JHglXgFM6haSli7TvPokA+Lip8LJhLCnNDcvN2go88"
+            "yA/BMyB6foRef9oJ9lZSwJLRtcmOjCEI0vxcrOcI8/3/BCOwa9euXbu+r/4DP/0jnzGdOw0AAAAASUVORK5CYII="
+        )),
+        'icon:gallery|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC4sce1rsTButH///+zqsGqqv+pqau5tcuyq8K4"
+            "rMmvpLy4s8i6s8p/f/9/f3+9tcy/v7+7tMu7tMrBudHIwNjCutG/v//MzMz/qv+vmLOXl5eYmK21rsT/f/+ZmczKu9nButLM"
+            "zP+wqr62r8a5uc/BuNAAAP9VVVV/f7+NjY2/f7+qm8a3r8XUqtTU1NT/AP8AAH9VVapmZmZ/f1WZZpmii6K/v3+xsb/Mmcz/"
+            "v/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACz0jI7AAAAQHRSTlMA/f3zATUDBDZFEShQbQIC0QSOrrT/1AQFAw4FDWoCBRFpBUu0DZMBAwQJBBKIBgYBAgMF"
+            "BgULBCQFBAAAAAAAcwK14QAAA85JREFUeNrtWYdyozAQXVhhYYqpLnF6T67kcr38/4fdSiAQyQWQHM9cZngznjFY2ietpLer"
+            "NcCECRMmTHjDYMYwMc6Z1ZjGdsvow88CQ5zxuusgDuBddJM6xkhvonfUeXiiMC8dRHMC6lPOYdBLHGJE1xKIMfAh/8dLx3Ud"
+            "K1C/Zdy/DhwidHYCRr1zYNsUXTUcM9S9MN2y/gm4arbm/qkY+qbA4aoicB1jT6FT9cSrlwkS+JDKZvSJ54aInbpr+oEMvTQB"
+            "vx4Hzs2VYo713P0XpzADTxJQo5AFXCLjDw/BhvEhBCxUfT0yNEigGtUiOUuGxv+PvmMakXkvOo98gJO9EHAIhS4h3mwh2QMB"
+            "A0/sPtrhmPIBBhuCJAnoXMu952LB+asTrOEYmwONl/0qZkHwuOBFQ+DiRzh8ZQIGRyuNoOhX+v+RgA5Zrq3BMZy+NkEGl40I"
+            "izfs1c9BwoulfHTd5VCwtTto7LqQ+QViPmP7kIpb+BqnpBRFNJiO2Iod2fV90rrF7X4I6J2Q0YQnh7P32V4IKKUl91cO6ktu"
+            "7QmqWBrEZR5Bj6LuREDpqlhqzL8/3atss8nYzgRMpHsy9cx/dOcgbbNkR4JM2q+iQrklEVdYUECK4+iznJY9wSdlX0peyRvV"
+            "poHHwnFlKBisCZhmXzIE8KVe+KNSeE6GU25NkHXsC4aVBxv64R62JFSuCqcJtyPQ/NOmzyExHELY5uHLHHhmRcCe2RdfaA4X"
+            "mn1BmsORXdrSsd/GhqjrOHoTAzMn4Lp9jPNlcwVwckdfmIrTNDfl9yJfbu0D5NpjsyRtxDMluNbdQPbXCW17xdDemNQbTC/N"
+            "CGjbOfr4A2CnLYMaPhZqrd3WW6MIwvqrsn9R1QDiJ2ubN1cWx5DA8zv+OYDnx67aO/pCmRDMV6j7R0WaPzBvLTl06WYzSmA7"
+            "R30MQXdAtX8qbCBSlz3amRdMvImXNgRqu1BC9F5vcwreCmVZYg4y1rCDOy0BHEugtrcQgSeRmESnFCLtq4WhjKDQZGO0i5R9"
+            "9rzec0fXtm9t5EngqBUmEwJp/zdfPMVacCZr9XiSnJ78aqW1j4B3CCp9GAlvpW9T/mIpgac6QRF64VgcN7367otNMaQbAsZV"
+            "W+r2vTeVDD6iu1tByqWbykFPOafAzi4yL0g5znVPjfZnl8Bi/OJ892awMbajsbKf916nH9lhsdQDillNTdrnAyXxbb6SNVaL"
+            "oiDiKoKhIjn9HPjheWnjoOKcDxd+gUmJ4We+MUR1fD3m1Ccni5ndfw7DdbFd/p9gDCZMmDBhwtvFXyyIPN0Pd9inAAAAAElF"
+            "TkSuQmCC"
+        )),
+        'icon:history|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAI9PUA/v4I7vAH+foH+PgH+PkF5+wI9vYH9/gA"
+            "y8sH9PUH7O4Fv78H2toH7e4AqqoA2fcG7/EayeMAf38AAP8Af78AmcwA/8wAqv8Av/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABmzFW2AAAAQHRSTlMA/QP80K9uFFSUBS8yBA5YAwppCQIBBAUFAwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAACdaipQAAA0hJREFUeNrtWeuWoyAMphEQRDt22rnsvv+DLmiBIILQ1p6z55gfnQ5GvtwISUrIQQcddNBB"
+            "jmCmxddXbj9/GcZxWCy9avdWCS4Z1cQkF6p9Gca0ieKMngKijCv79Kntfwm5CGa3bSay/zFxIeT3KQgYScsXsgd68JaMTyBo"
+            "f5rtm9T+jYGY2B4TfyA9O20S68kAD3pXLARuwr+WxEO+BnKVgXWahXHQV3klUL9/G5nHnABNkkVuZ20tgt6fOjHNXyqFcs4c"
+            "lJAU6dGcaCUCQLg/4+AOnf3kLESo8QPAwJCZqejmFKcPBWM69Odc1wmKHMGGCgQgErmQXwh0MKk1uYX2xhxm6cKRu2W5kVB8"
+            "at2VTWoGtpmEnRfMp/KWNNFaur9C8QH2tT+ktYsfdk0/RLGmyhAAOusALezZvQSk9wCdWzwj5q7IDd5A+pWrf0VLS5caGHGu"
+            "Ph6KjARwpqvRrYWlkQbhiaHnAhWAcGfUHksUaNDhdWe6Ey9QwRyxuwIhewpgEsmq0EKJB7zCpASAIKNuewF83C2YMwD+3LAt"
+            "JyCDskV2yQCAz7z9hgpAPi3r54I1DZB7KwK4WVmi9JgDcJFxYjfIK+BiPcpdGQCUHek5q4JzwUo85AFc7PUbAC4e2jqAtiyn"
+            "2mOss8RP/MwDQLd8+mPzBd8AkDbNRXwBwCV6aFNe/t6BrzQfAviMql4k2Vc2jL5nTZsVTRGAqeZCCJuPtG2/s+dgTJsSA2gN"
+            "VQCBnDe+BkBDYC2KATImQo6811y6gLEQpSbKOTm4WXx7QKDGybkwncoNugIBNWGaOWhzqgobksZl9eKDlk4V97I0aqnMjhWp"
+            "os9ffkZakEFhbRJ0RbJLp2sEoTyENuZQka5zF04MMQNIU6SWXjiFl9+ItehNEVx+ZaYv/UiLqT2gYlKg+NLPlC0rASW4aAlU"
+            "lS2ZwmuF1dDfysIrXTomZki1pWO6+C1wW1nxmyrfCxreovI92YCk5KltQJItVOroV7dQqSZwnfWBJjDZxq7N8h5qY1ON+ILn"
+            "iUY8MUq4eYbbk6OE9DAEjWefGYbsP87ZfyC1/0ht/6Hg/mPN/Qezbxgt7z8c33+8/4YfKN7wE8s7fiQ66KCDDvrP6R+oex4x"
+            "8o37MQAAAABJRU5ErkJggg=="
+        )),
+        'icon:history|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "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"
+            "NXnGAAAAAElFTkSuQmCC"
+        )),
+        'icon:history|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd4APluBO1VAP5nAtFuBOxtBOpsBej/AP8A"
+            "AP9uBOxrBOdWAK6qAP9YA85/AH8/AL9/AL9lBNw5AP8/AH8zAJlfAJ8AAH9pB98AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABXZkJjAAAAQHRSTlMA/QbQAwyvbVUBAZQvBAMNAgQENgQEBQgCQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAwPmp/AAAA0tJREFUeNrtWeuyoyAMToMgIF7ansvu+7/oBj0WUEFoj53ZGfPDcQD5yJUkApx00kknneRI"
+            "VVWFg30bkF7V7+5eYTW9XNv2uhh6nXRnt+qNrBvBiERTS9NbjE7/imjoYWrBLgExURuL8aqoNAfgUlw2SUg7+xIX2AKv2SVK"
+            "rObQ4vP7kz5T208Q47LnpH8DIy67JAzcntIEIshLFkm7tnx/6JtLJjU9FCN0wFfisR5A1IiVXgSnDwrPz8NdWCPNQ5lXI5vF"
+            "NC/jAVW4v6jHz7vxqccn1iJEUAUISrX+10xSYMBOaXIKIcj0UVmoXvqHEK3Kt6UP8PVLOypOG2qNIyy7A3kvckV4vqbps9zY"
+            "6dsnM6ArPQ03s0rRDthhw3xrrXIVbDzOcT5YCzgP/p01+gHoydLkKVqjZ6DiG/iDL+POOg9y+PYWT5ztMyC9T1TlxpE5132I"
+            "U3nHkTksDOgsNLBucm224iD0GManS3VHw8407v6JEKotABq/O4PL0LN2B6oDjgMR8WCidizsKuHmNMB6hBwAwIfsaOa2JyEt"
+            "InYdB/D8RuhqL4gaZ0EV5AFA5SzJ7IRVT571wuYSAImvVmFumM/CUOcD6MeUGFTmNdAsj5IAoLkm72KonE2vQlcKwFPzPekK"
+            "3kIEnQ+gXSCUOwCzttjXWnwOQPPl7BfLcmYnSwGqBECBiOkue50HQNncIqqlThbQZ5xTD8Bmc2FO6sn2M+kHbR4AcUgQHLcA"
+            "2t8BmCBuuhQgISIaWOR6NlnqVJGIksbg3yyuPJjcJVfJ6XUK7mwDQheYacrRxmDergoS0Y+pRKajpULFlLNCv4SwOxaEint6"
+            "oSKhY1g3iD8qP9ilwvUMQTeW8SGs2WSH69SF46V+AUQD3ZB94WRefq0PYXRbcGUmLv1lhQhjecAoXdQFl34ibVlCfACXNZUm"
+            "uihtSSReG0t/nkWJVzx13G4hDaWpYzz5jdtFWfIbTd8zCt6s9D1agEQYLi5AoiXUJj1TQsWKwO1694kiMFrGrlh9toyNFeIL"
+            "Pl8oxCOtBM9AhhdbCbFmiO3I2v7sy82Q49s5xzekjm+pHd8UPL6teXxj9g2t5eOb48e399/wg+INv1je8ZPopJNOOuk/p39d"
+            "HiG678e/2AAAAABJRU5ErkJggg=="
+        )),
+        'icon:history|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfSvAP//AP+uHfl/AP+tHfirHPapHPOmHPCo"
+            "G+usHfcAAP+1IP+aGeeSGdGZM8yuAK5/AL+ZAP9/AH+qANTMAP+qIvVVAP9mAJl/H9+fAL+qIt2wIPz/f/+qVf9/ANSZAMyR"
+            "JOyvIPe/P/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACnCw6pAAAAQHRSTlMA/QMB0AKvbFUwFJQB/xQOBQMEBQIGBRIDBQgID34CAwYFDkcEAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA6vyplQAAA3tJREFUeNrtWely4jAMFpbPHCRcpXe7x/s/4yqkxHaCXRsaZnYm+tFJQdFnnZYEwEILLbTQ"
+            "QgNVyBh7F92jeKdHrH5UPHtg/cN2s9mOPvqBw7NH+rs2+q2UnEiWb9qs6aNH9hNqYHdQoyRfrerVF9EDl8p0euCtp98BvGq5"
+            "ukhSvwLsbtJCbGCt+CpIXK1hI66XvwGIie8hTmzXWX8LRq6+JWlge5UnBIJeJZEGvMJMCE05lVU7sWSpbADz5a/lWDRlgCIq"
+            "vZDtzbTORUAouCeDl9psz99ujS4959e8yEMQVeEJkKqAIa1OqQeF8jTkRZXhB8QX6Zyf64YwGZLZlJQU+gIZSWu0c4havmC6"
+            "Djtw/asOULWiK6iFPJnDAP0n2goOyvU0vZZaO934JHHYm4ZB2aslj6I6mQrBcDdaWaqDjWP94/m1DRQTUQyOjidMmqMr1tqX"
+            "5POgOLO4Gn4Nxnx2mNuk+u0aSDY4qC1giCwNfwdubGSekYRoBrtyN38ENBagdTPS8jdCJHhAOUZ1TuRp0LoaW5epBC+gTTHl"
+            "aRwCICZl0w0zPMAPHncQAPDA073AhHSqcCKAPZQU7DsFjK2QftCFASpmK6/5RoUHa081Yg0DuF5QJCLq4r20/hKpAMJGhtxH"
+            "3ezEejnWNQLQlakhFUCkuUDnAeg0JziMkysqBoAXCmEA4Owt/jQ1nwWo2vG3TzwQG+OTnG0pJ0nvAmAzeVEOvsMoQJjPAVBd"
+            "TUw+mUf7sKYOQNfNAROXbbuPd6NpAKQhQezEJYDN9QBHr5XpIESVCxAxEX0waoW7ZulrAkk1UTQYvGag7+eoR+r5Up0c5/O7"
+            "lGECwYwwjSXa6evP8UBSy9+niTYx0WKlou9ZJyNV3UnMKBUmzojUJTF/bugKdHKxi5XroTGmqbZ05gO+zSjXsQvHm5wtRE0n"
+            "Sb9wYlemm449xJdNkGVcmZFL39eCtKPxoKbZATDn0o+0LWN3UWf9R2maRrLalkjjdSEiTvNaZuMVbh0veZt1NTuvdQw3vwlu"
+            "S2p+g+17eKDOa9+DA0iAO3sACY5QgXk0f4QKDYGXtb1iCAyOsdMgunKMDQ3io2C4YRAPrBKcy3Z/4yohtAzBD0ot9oE3L0Pm"
+            "X+fMv5Caf6U2/1Jw/rXm/IvZO6yW51+Oz7/ev8MPFHf4ieUePxIttNBCC/3n9A+DSSdCGHQbCgAAAABJRU5ErkJggg=="
+        )),
+        'icon:history|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMa1rsTCu9Kqqa3///+8tMt/f3+8tcu8tcy+"
+            "vr67s8rButKzq8O2rcS7tMu2qsWZmcy6s8qampqqqv//f/+amrO0rMO6tsypm7S/v//AuM/MzMz/qv8AAP9mZmZ/f59/f7+N"
+            "jY2NjaqqVaq2r8bAuM7CudHJwtnCudB/f//Ht87/AP8A//+qf6qup7rMmcz//38AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADAjflAAAAAQHRSTlMA/vz9BwHQAq9vBFPPMleVFAUuBQMCDWYSFASRBQMBBQgECQkDmlq4/3ECEAEBBikFAgAA"
+            "AAAAAAAAAAAAAAAAa0KW5gAABBdJREFUeNrtWYlyozAMlWP5IEBoac6mxx7tbrv3/v/PrWwwmCQ4Jmk6szOoM52WCD3rtKQA"
+            "jDTSSCON1JJAvBfK/KXEPaJ4W+l4h9UfClHtPHoDun8yAvM0KbQk0kWS5kb60/3bmIZ+lYnOGPeIZTopDezZprohIV+0Eckm"
+            "HjEDp7+gZTiDFgibRNbSmUc1hkw2gIvT5U8BVhlnE9YR3oDQD89Wlu0063+EXJP4g9KdIozrHD6e5InFAlLGPfFdHzQPOUsN"
+            "7/Dzw6eCt7YxQr0g8jDoefEJxHD5qNvjW48yqbcJ0VZLZv3eKqFxKALJzxr5JIHLIi2V+1SVaUGx5X2eDURQgJJ74r8ma5vS"
+            "VshPGzXr5KsHwSWCGnB+caMb+YzL9DPF4lwIWL5qnSB8E3MC+ZzKxklkpRsRr8M1FJ58kvhwrWzV0C/k4ey3MYe6fgBMPISC"
+            "XoutnTDjzoE8K0HMRfW4eCGb0GHX4sHg0eMycydhfAYY6+DchYgR5hIV4cqBztyzKaydLel3Huno28YBJP9DU83mkFuDTMxZ"
+            "r5ta+MFjvrmNK0Cz9pWlwDay1rIBaMoPimWLMIspS0otZWWgCetEt4KN3NOgyhjHL5dKRXggcX7juX8iBVeHAIgl5845SYQX"
+            "BDoFiP0WjgMQU30kUuH4DTeFtObmO9y9AOZM7p30qBdQaV4n2AxiAUzeWASu1ZFccLFoIwghDgCwjqSJcds8CHAHK8e62tE2"
+            "ADClt+pjrUhE0MXKnUVeCRULoET1kdFbiXCZ3mQ15/OuuwIAxPpcnyvbBMs2ujJk4gHjAbCOPVuQMAiQuiy72s2ZEIBoC2F6"
+            "BKDKGUqCx33ztQBir/Q/yvrFJAgg6puGnLWX9B2A9d6LdXDQvSOCAI5vGwJYmZq48+K292RdKf2aOgBDujQ5f9i24XqKIYDv"
+            "TR3nvCCIu8UhADwfwLakbJt7bW80QMBEVGSaXsZC8ITkV/1AtIlCToa/lIV84jfWmenHxBAnh8LUthuZ184bCPm6sYyxYRpK"
+            "NPvxryTrtNzsRW/EgEQLlQrroh/UzcmOFi9G4oBS0V/sKiv9oba34K0WVYGOLnahct00xjTVFsxpQReHGlCuQxdOy0PI5bae"
+            "roxXMf7CCV2ZviVvjRZ2POCsFPRv9JUZuPS7WnwDSDPTy6cgfszjL/1A27I7hE4B09fUpMGQtiXQeB0a021cDGu8+lvHgysk"
+            "U7OHtY79zW+/IsOa3972PTDwDmrfeweQnqAYPID0jlA966ThI1TfEHhY21OGwL4xdu8gp46xvYN4NxjOGMR7VgkehjpzldC3"
+            "DDGZhfVS9qxlyOXXOZdfSF1+pXb5peDl15qXX8y+w2r58svxd1jvX/4Livf4iuUdviQaaaSRRvrP6R+JVTg6BDwyKAAAAABJ"
+            "RU5ErkJggg=="
+        )),
+        'icon:labels|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH8/QA/v4G9PcI7vAI9fgG5ucH7u4A1NQG8/UI"
+            "5+kH+foI+voAzP8H+voAqqoNysoAv78H398G7+8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABmZnSGAAAAQHRSTlMA/QNt/TYqRAZOFaiQBdMDBwQgdgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAVuUSZgAAAh9JREFUeNrtmdF2gzAIhiMmtolW3fb+7zrr2hoNUSC4K7n06P/DVwMca8wVV1zx3wFHUapP"
+            "yKBM/+5cCDsFBEoSO/q+rw6idfIiJv2KEHWBQ1/ZI3k7OwgLcJQCrLgGooGcEsNARoluIKTEqUDkEBncnL+l4Zu6Wl4zPqXI"
+            "IOTuqUsoRQbNgDeKr8VBQCk2yJQ/CRZQIhg8b5JTQg22QwBATgkzgGRMFFBCDKZLddf5sFIRU0oN3lK9MxqUEoM/GNbOF4Zy"
+            "SlsDMM1LxlbtOJRTSg0iEusXV0YpNegWDb/mIKK0a5AcPQGl1MB/FPqQGPAppQbhs8R0U58r7kvIa/q+0I7Y41xK2EFr2uc5"
+            "60b0WS4ltFUMzrvsusikhDY72F94WZTy7Xp316ZTIg2cEkoiAw6lyOCbM6fIlCID1jQnU4o3O+40J1ECA8J9IaWUS6QV7jwb"
+            "h+xatTCyRZRagMO72DvPaqsE/c1wDQnUN0NYI8pnJtx5iD+yfJo/Vvp+/yE+JeoxkFJi6vPn1GOjfwfFDizIn0lJpM/pwAI+"
+            "HErC/MmUCvRJlOR8aJSK8idQKtY/oFTK54iSQv67lJT0s5R0+OQpqeWfoaSqj1AaQY8PTkk1f4zSj7J+QkmXD7bzKeePUFLX"
+            "xymp8clQ0swfo6Stv6WkzCeiZIv+ZqFS8qfozw6urarOGTjHYP7sEsCYs+RfX17gRH1zuvwVV1whiF/VIRIVKC+XxgAAAABJ"
+            "RU5ErkJggg=="
+        )),
+        'icon:labels|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCbPdGcv5DbvkAAP9UVf5/f/9Vqv8/P/9BaPBE"
+            "cf5Da/BBa/Q0ZfwA//8/fv8qVdQAf/89ZvNGcfxGcfz///9Gcf5DbvpFb/gOVfAzZsw/avM/f79VVapNdPdEcP8zTOU4Xuw/"
+            "X+czmf9DbvtGcPl/AP9mZv//AP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABqMY6OAAAAQHRSTlMA/fxtAQMCAwQsNxJHCAEFBgItqdMBlIqlBgVEBAMQbgobIAXUWwIFAQAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAy5s7nQAAAotJREFUeNrt2dl2ozAMBmBhbFMHCGXJ0n32mfd/wjE9bWNADrasmdMLdJce0H/8kQpDALba"
+            "aqv/XVJrea32if3V6hF/VEr/PdzudnXpr6YEKOj9NVRDtlK9gVbS+wuxFiBEDgU1ofmx2n+MyOGGuIBdFlQ2QUlSgMmCEyhK"
+            "wSugKkUE0JScAOGrJCUnoDIPFVImFylKTkDtO2aaEKnkBBj1WyF18zhLiFNyA+wHdNYqSFAKCADbka6EBuhCK+XcBGRBV8IC"
+            "msVtIkEJCVDQvRyPlZqIkZWWAQfbaqzBTNZAVVoEfDQSooOndKV5gIbuvY3o759kstI8oICXS5duchloSssVnD6aiIfphoOk"
+            "tAw4XnqY+Y6GoDQPUHYP8P6H4av9Sk2nRrzSPEBCPby1ECf5mD6XFl9TBeb1FiPE+Q726XNp+Y9mE3obMZy+yAM2WyOVkFGh"
+            "4c5Uph65GKY3NuzUr9eR591TRymh41rqQrVXdvsxSkE3nBQlUkCMkhPwTbbhz0TBSpcAe1QT8dQVquRsfiPv5oFKByiJd/OF"
+            "kvYt4Sxoe56ZkvE8TCrYkfc8rpLoW+8SyHse2bjnPvPMlsmp391TS5DMO8PJAsQZWpbZ4jzA69lF1iyz5XJSPTmpkopntuAX"
+            "eFw202zBffLVNyqRSjOfHG4l4wRGfGrWCRzvE6lE8YlRIvlEKBF9gpXoPmFKCT5BSkk+AUqpPmtKyT4rSgw+V5V4fPxKTD5e"
+            "JTYfj9I9ow+uxOiDK3H6YErT16fJPogSrw+mxOvjVeLzwZUYfVAlVh9EidtnrsTu4yiJ8fXLT3aft4QWTJ9lx472I05I2Y1z"
+            "+Zz0Y91aqYN9lmvhX9ZewlZbbfXJ6i+eAh+0534MUAAAAABJRU5ErkJggg=="
+        )),
+        'icon:labels|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOdsBOh5APoAAP9VAP+qAP9sBOpqA+NnBdj/"
+            "AP9nAtBUAKpVANRvBO5vA+9vBPF4AL8AAH9/AH8/AL9fB9dmAJmZAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADPspDDAAAAQHRSTlMA/W0FAQMDNkcpAQwEB6iQ0wgCAgQgBQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAALk208wAAAjxJREFUeNrt2duSgyAMBuAoIIpUe9jD+7/p1t2dFjAoJOnOXpjLtvLLN21IW4Cjjjrqr0sr"
+            "pTeLub7ZfYXznPUdeGtHla37UwAdfX0F/bnZqcmC0vT1m4JqoSMnnJuyBEXcgG2awgSjXxpAVKoIoCnVBJCUqgIoSkFAb3us"
+            "bMtSCgKyl7YcpSBg8Mog9XZJEuqUwoDM9rUBhlJBwPIiuhIaoLo7lgv20NGVsAC1OiYYSkiAgaGd5/4UrUJWWge436XONtoD"
+            "VWkVECw0gOcrpQEKhuc59uH576U0IJIY4AZcpfUO5ucafTxwkJQ2A4Z0oiEopQEmmAHOI7ika9QrpQEaLo8hYHYXfl9avU39"
+            "44HJpxugKK0/aAbstPjMXjust1YqIa1C3UfJ3o4Ll0D3xpqduX4/40Cie6PtWqvO3Dam/RqlogOHo0QKqFEKAt51eUC5UhBQ"
+            "dZoXK4WTXe1pXqTkYCSe5isllbuRiTjzJEo282XSRNMvQ2m6qjLLGqVoqlQyvSW69LMkgD7z6Jgof2fEmcfFN7bVCEhKeowu"
+            "6sHL9BbcZ7lEqLfgPu3uLyqVSolPCyct2IERHyXaget9KpUoPjVKJJ8KJaJPsRLdp0yJ4VOkxPIpUOL67CmxfXaUBHw2lWR8"
+            "8kpCPlklMZ+M0ijogysJ+uBKkj6okqwPpiTqgyqJ+uSVxHwySnI+uJKkD6Yk7LNSkvZJlXpxn8cxs/z+Mg+0P3FKqrtD8f6s"
+            "2yvvfiJeWE7DUUcd9c/qC4VoFmf9jQ9JAAAAAElFTkSuQmCC"
+        )),
+        'icon:labels|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfP/AP+qHfSxAP6qG/R/AP+iGfClGvCcGuUA"
+            "AP/MAP+qANSZAMyuHfmvHfqwHvqYGum2IP9VAP9/AL+qAKq0I+6ZAP9VAKp/ANR/GcyNHMaXF9+tIPX/f/8AAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAA5k4nmAAAAQHRSTlMA/QFtAzUCE0coAQUGBaiQ0xX/AwQDEQUDBgoJIE4CAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAxosJSgAAAkpJREFUeNrt2NlygzAMBVAhbGNIA2Tv/v+fWTKdJAbLYMtKpw/orR3wxYcglACstdZaf10N"
+            "GpytzPXV4hGoctZHeNO6mqtzzEXMrG/7YqHaGthOCF9FRJWguAlVX0QmsJY3oIsiMoGlhNEBTKWEAJ5SSgBLKSmAo+QEWG2p"
+            "0mWWkhNQhY4pc5ScAH26KKqOk4Q0JSegHh4K8hCEDKWIgGun4yuRAUZ9K3cRVHwlKsB4r4kMJSJAgS67zu5GYmwlP+B6sfvh"
+            "z17DQUDJCxjW398+t3DKV5oGGKgf77HtqclWmgaoxwamH1ye0jQAoXusYccOLKXZAD1dgqHkE9n7An0F6M1HqUr+Dnb3IaDD"
+            "Y35f8j6mh9s/9u0HYH5f8h+04UFurz7dO3luqhLRKgy8aqt3ACjRvalmp353giDRvcl2jUYpMztrxytFvXBylFgBKUpOwCfG"
+            "B8QrOQFJb/NoJXeyS3ubR+6hgTP3be7dh9AWWubMM1HSgXPVaPrNUGpNcAv8mWc0Ve5CvUWxZ55m456qQneBPfOML60NP6fM"
+            "mce7ySjSWx4+29FJ1h3TJJQSb12ykrdpFOzAvk8JL41gByY2vBHtwOk+iUocnxQllk+CEtMnWonvE6eU4ROllOUToZTrs6SU"
+            "7bOgJOAzqyTjE1YS8gkqifkElLYXOR9aSdCHVpL0IZVkfSglUR9SSdQnrCTmE1CS86GVJH0oJWEfT0naZ6pkQcEzalCqh+9x"
+            "3fAlrIHn1HDh5wqedP1w++XFGHhmIcJaa631z+oHRU0WmKVukeoAAAAASUVORK5CYII="
+        )),
+        'icon:labels|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMe1rsT////CutK6ssiqqauqqv+/v/+2rMu5"
+            "tcuvo7x/f/+yqsK0q8K/v7/Ly/3/qv+7s8t/f3+ZmZm8tcvBudHCutG9tszCuNHButLMzMz/f/9/f7+Zmcy0f7S4uNO8tczJ"
+            "wdn//38A/wBVVVV/f5mNjY2ZmaW4m8a1r8TItsjFu9IAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAB+riWNAAAAQHRSTlMA/f0B/G0FAwQPNycCRDEEBQNRAgWnlNCKNKgIAgQFBQ/Z/wIBAwoJFBJ2Dm4AAAAAAAAA"
+            "AAAAAAAAAAAAAAAA8zyVVAAAArJJREFUeNrt2Wt34iAQBuBBEDVWtEm92/tuu7f///uWWJNggASGcc9+yJzTfugpvMljMhAD"
+            "MNRQQ/3z4j2VOL3sPwCZdPjwvN/LWUf9DjmIjvnzLWMj1lUHBWgnPb/omZ4xIcYwwSa8vAo9/6i7mE6YoqY/geo9flYK6gSU"
+            "Eod9SMBXAkaJQ1YFeHmahGlSwG2UAgLE5SRwSlWA/lmohaNyNa7uEpSSEeC9WcfCTIhUMgKUfJKOWj62EuKUjIA53HlabSth"
+            "ShwAeka8kjPgdM+lOQmf4JVcAY/WMpGg5AiYwPzPZpNLKCiU7IDyYMvaqqtzwCpZAV8YuoRQFErtgDuYX27ckVg/yPRrqR0g"
+            "9SzVJPov5hw4pXYAh10TsLhe61FKdsCmCVDtzQRCySbK64BXCa0JEEr2GfzYlguAvozedvw5vS9Zl6mETIhy/Nv6E3h6X7Jv"
+            "NAnqwATb7j6+ucbGKjlaRQHfszyTAJyie7uanTw3oaX3yKKUnO2acymLjjExSkELToqSuSYHB8QomWfAwwPClZqNl/6vZcxD"
+            "V6BSHaAXgLjVvK0kfWNfqv4fu5q3ld59p7AWuD3PtZLdeutHzIxh9zymklgXnpHvCXueZT1W//rp6y0SvzM8wrh+emAz4MQ7"
+            "w/MJjGoiKEh6S+tDbh5OFHCS3tLUw9WgvPvLgHgl4wO+DCHqLQ6fc5uRhB3Y9hnDjBN2YIfPirQD2z73xOsUwidGCeUToYT0"
+            "CVdC+4QpJfgEKSX5hCgl+vQpJfv0KBH4dCuR+PiViHy8SmQ+HqXjE52PW4nQx630q/mGO9nHuTNkpD4OJVoflxKtj61E7mMp"
+            "UfvYStQ+lhK9j6l0ec2yAvo6K4nyRVEOHG5RWkkdGNso/IuovtIb29UR4FbTlwl67lMBtyzOYaihhvrP6i8SMSPYdTphrgAA"
+            "AABJRU5ErkJggg=="
+        )),
+        'icon:persistent|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:persistent|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCbPhGcv5UVf5BafVFcP5/f/8Af/9Da/czZsxH"
+            "cf4+ff1Ebfo4aPlDbfkAAP9FcPxDbPlDbflGafZFcf1Fcf5Vqv8A//8+Z/E4WfA/P/9FcfxEcfz///8/P79VVaoAAH8AVf9m"
+            "Zv85XNw+afNVVdT/AP8Aqv9/AP9mmf9///8AAKofX98zM8w/f78zmf9ISNpIbdpmZswAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACbkN7KAAAAQHRSTlMA/fsDVdUCAjEFEQXRD5ABlHGyFa1wAwEpDARNLgEEAwIDBQdUBgEDAgUCAwgFBAUHBwUA"
+            "AAAAAAAAAAAAAAAA2xphvQAABQlJREFUeNrtWVmboyoQRUCkVRRcombrbbrnztz9/v8fd6uwY8doDCT9zVPqoZcIdSJUnToU"
+            "hNztbne7292s5RFbMbYS4vCBEAwtyr/AuUhU0hz+edqD28f9AETgobjJ+3qPv1TZSl5nWhdpb1rrmvNWdfj0+VqMiOHPeGOy"
+            "KgzojAVhmBke46iVPwZLYEW2dZH2vuYNH4WFkf/BeObnH9yXpgrOuh6hBGktYUrjGjMNiQiROnTxPryJBgiGcy/u6wshHWHG"
+            "3fsBI0sI7Mf6wlLBZilFZOXp3kKEknTKujhvO1JmEBspndnNuTgaDwog3nS7hCDyNhxN/HCDoZ9luj6YgUTApBgGHA+XCwgr"
+            "UtDR106LzMhtCek7Hfw7+6eUcmNsJB/NSrvfzlHIM5HHbx0a2X2+3Af/9Aa8JAYvbGvC45XiGOTzyTUCoAY/KrsyTlgUTUc3"
+            "EUveyi5Bb+0Y4OFsCCXHXyXQvB1eAeiUJYOt2WfmdiXXgRtARFR4kqPINlzKUk1HIwV+4z1TOQOU6Xx8hmkBlg2G/6XhbLAu"
+            "A8ThAhssZ4EnAPVPZeoFkIWeEDQwqQcA5cx4sWmYla+hFwCEH8fXoA5UTStekiECXQEwfxTXfbU87ztI9UZihXqPPQEecpuj"
+            "jzGyTThLpmmhN9s3zHclxnOdAGzd7/P1p5IcUgqSyhokBKZf+6PP/z3qo+sAbIlgyTqaH//OkkFOXA9gy7RgyYNSf68/yFQp"
+            "9ZAw0bjMJV6DcmvXzXUddMvcXwnwLfcFyMsrEs3DlEi8AMyfZBV5nCDg63DqUDI/K1oFbMQcNTPq8LZwqAejop9WW9TMlw8x"
+            "7DuIfJ0GvgBBL2jFJa25Ah1ej4TR0hKVJ0Vfy4Y05zcjYvCo1dSj6IenVbDi8ArsLzZ3RLFnlCIYiwrfog/FyiDfr5PHT+7J"
+            "hVhhGJebIqDBraoCiD/jcvA8aEbJ56vqFbIFyhYtDN+W+yeL8lbKLc/AOb1etozn9jodfhe9bv/QNemcanGVLZouqK+5RxUP"
+            "qQ/ZEWkCD9mS8Sc/LuLAEnHtJo3APWakr2wpBR6VL0Kg5gL37yr3LzgNhLraVGlwXhdhIoLmSsSVFU3gsSCW2bSf8KGLNjhA"
+            "Pd5QMhurS/6VICOPOyKBbVHYUwmLbq3JuUgwdzslJa8hDTJTg+iy5LT+ZPPbin7DHr5PqPeVRV+qKvJIsD0T9ji7ElGT36gq"
+            "mGfRF255UH6eUrqdj//mB3lNPY6xtJBDfLi4hy2XGfU6iFMNQfjiJCuiF8iFmvoWfRrUfY5esB1sVmeOGkALACfNEEoRYscW"
+            "2mQ5200Ya0kVjts5B54k6ox0EQqwFRJJ4NbO6RtSYz6DM14Hi7faTTcWYP+QOj0lqaWGlG2pnXDnQVYQ7BdFmGhwcuvb2NJU"
+            "k8HLLTXb0RvrtJ45Cy5PlilXm4xOBtrKc7mtua0m/T4QFpWRvG2llMB6RhfBdEwlsa/kpJV5Ne3S4AcYAxTF1sxjq8cfHZvu"
+            "BFunM3UMw31ebhT8lTy7t8iTn7BQBXVsh6D7Z5jkc19hM0i6NHWwb81xgvd1CC7URVkBhbl229pZboKI2tvXoGd0XlhsYnCf"
+            "XH2ZY29BYojKcVenv/+oDMey7xg5i2ckYJy2rqv0IHLTStfW+cVuviOEWts/YgU5BolWxj013ngFdUptxxdBu9UX3aJNei1I"
+            "dk3+9a7vdre73WT/Awr9R0crO440AAAAAElFTkSuQmCC"
+        )),
+        'icon:persistent|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:persistent|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:persistent|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEXTrNZycpy0tH+WprR/AH9/fwBVVVV/v7+qVVWqf9Sw"
+            "nMT/qqr//wDMzP8AAAC4sce1rsTCutKrqa68tcz///9/f3+0rMO1qcaZmcy+vb68tMu7tMu7tMq5s8m0rMS6s8mqqv/BudF/"
+            "f//AuNDAudC1rsW4ts6vqLyamprKyszAuNC2rsXIwNj/f///qv+xmrbAts3/AP8AAP+2rsW1rsR/f7ibm7KqVarBuc9//3+f"
+            "f5+/f7+qjcaqqlWwq72/v/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACu0vXlAAAAQHRSTlMLBgUIAgIDBAMGDQMBBQD9/PwH1QECVhIFBJFwrzIvTgPPApWwjxIlBgZudPsCAw0yAQGz"
+            "1AQMA0wCCAQJA04EmmdYtgAABeVJREFUeNrtWYdy2zgQdZLrBSAKRZEgWCSaKu4lji+5S/7/r7ILUCSoRtBObubmhFFkxwT2"
+            "cYEtbxdn5DuPsxPACeAEcAL4jwDIkOOQUm7+IDkvOA/lNwCYxdO4lRMapDBsn75dxvI1AGH8Hn8s+SLLVTJPUmEH/LrOJxm/"
+            "waf8OMZhgLDA7xokVyWlbGdQKspE5TXOup6NBuDwINQqFVYWDXYGtahlqvQS5hfjAGJYsk4pym7FbY0OhQql4XWkJwDYCkzN"
+            "khJWBnSf6B4MIsHMBCA4kXIQIJwS8iu5USh9SLijDOiRcBIR8oUfB4DDAttYVMx59eDIcCFKTTiIl8cAJKmTskwEs0t7p7nP"
+            "jqyWzVxGz6syybYQegDh3UJcMrP39q2oFYOmD0O1AxwBnYLaM260xX2Cj+4j9AA4SS9bzXG+SBOlbyPOP+yax088rjOdqwe0"
+            "5GYFLGXi77/kAYB/yKLR18wWKosc25LcGdKxl1qr0lnGJmjkewEKkrFuJlMot65jiAVO+HFDIDyKblBa1r6YAZgeALgikXAN"
+            "fJ5nrdFB9JRxNzhvnzxF+Zz2NTgEEBIuaGd5FI6vTC4mE62jeleDepXpzxMTqVhvlS/AxorQMoRIH9KH5HwzUhhgRMw+d919"
+            "ACDaAARB62P2L3u9oJ3irPAEcAKFwdh24Pa7m2P3yQsAPuDMlPrGIrOXVAnqD8A+F0pYNYJB6cYjk/rjZq0XwISQd7mJ2FaP"
+            "HSAbhKwd0CoHj4xGAqAT83wuaHuevbOgzclTAd6CU+VYgCn4lUmdz5A3BdsXUMVD8qzf4qRpGI7WACeFv1t/lVxPwKUukio1"
+            "4/wc3C/L/rQP49n9nrVeAFZ4HIf7E/edjIvw2FovgIbJxdPV2SpuYunZajWNi14Cfh2Ax/gfAsjvrkE0DmB59W4MAFVvyHXo"
+            "L17C3HxcwqkgGhUzz+25hqyc0uFwzd2kLypkm3y4iMEpHGIWDQY16FhFYDLyHKJYyAcqIHh7riijL0v6SSbJ3eGdCnHvFwlz"
+            "mOzYpA+hHlQoPu0pL7iprzTsPWsJqn9ObkGwulhgRRLzmeyMRl6bWJ6nlPUzqzeraOdDdcGSiW4JZEsadX5R9jdnlAYu9Qct"
+            "LlOV3/I3P9jNiYD0ws4HzJk1UgM0i27No2XpFMh2Mp+nomHtj92UYGNHvgDnc+a+Vr8Q6TGypk5j1WRkLMrU9vnRndIpaN/+"
+            "fPLjzyOjKfAQJRgbYF+WFWGJGY6NpvUVQjR2EhwQbjkX0pbVeNoCdIGQm7wSlDlld78GpzRFRwRW8ELasoKv6DYRDfna6iKI"
+            "FBkdWfJXpEzJMRDFGdBIpyMCANiiONukglfmZPnpzniXzvI11q9KTRYLE2TjLpq/khfx6U7Ulu+L8JuyCghwUFViKMJ6cKe1"
+            "MhqAxyNZhZ+Z8m7Skxwj/48V+egPACMF5+HetEIW2GAaV4hj+4csvbTAFtNvigXDrMJpJWAAWwPEl0Hmgv7OIWr5JBy3GWLC"
+            "jKrRRI+oYR5yiFh+zZCmneMmEYyTZHqAukjcwggrXmfRsXaObUj1six7nOdPsHmF3H15ONnl7fyx130baEjBI570cwAk5FJl"
+            "ViLn4dVsdhXyprjRqqKXtNe3o8dbaqajF62R6Lg5n7E011vbFNbPSdt8ayKt3VF5vK05myKZYqzLik2xLSql88UiW+hI64t5"
+            "anlB4BAumqJ4PtiYRTY6qfpamOOAfykIZUC2gq19RDWrHKzkg1drOQQz0xXdlgEwwqaxfg/DaJjmS7LXoPf3rrFjjxu1TSsa"
+            "ycFW1xcS5y+w6H5U9x0hrIkf5hVBYzlQrNwXcuz9AcaASLUpfx9hwf0SaMScv+gGhC9Bb92k/Dbft7+YywNM+zJ+8R2OqW/i"
+            "7CIpaUssNn0cSPvm+mNfV3jMLZR1Wp6tVSrannCarA1jGaywvK65ZtfLuKlpeKZvNY+s1GIae+QLz4s6vDiTvf/65rsxN4H3"
+            "Us7MZ0y6Pl2WngBOAP8CwFdLOT+V1VrnsAAAAABJRU5ErkJggg=="
+        )),
+        'icon:pin|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:pin|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:pin|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd5APpVAP8AAP9uBO1tBOtnAdJrBOZrBOVt"
+            "BOlsBOn/AP9UAKxnBdx+AL6qAP9YANE/AL8/AP9/AH9oA94AAH8AAKpcF9BtEtozAMxmAJmZAP8AAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAvh97lAAAAQHRSTlMA/QUDAdCvDlAvcJABBC0EAwoEBAJEAgMLDgUFBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA42SdHwAABCJJREFUeNrtWddy4zAMpMHeVGynXPn/7zyqkSAtJ6KkPNyM8ZTIFkAC2EUxIS95yUte8j8J"
+            "gw5aGqQNf7CztYOHbx4cEjooA62sFUGsVXp8QE9S74I2UIJfkHChhqfuDNeHczY20z7bsE242+FgABBtL0/E6uHzY/rJ1Vy+"
+            "EHMlcEy/FJcvRcgjFoA0/PKN8Ga/Bb9B/2jB7z2/LnUJa4wVpVW97w7l+YXS/fRJr5U4fgcGPc8zcoD0TcrbCOAsd3m/g5yA"
+            "IBVcBUBfgY1qGINrgLBC9m29k1qi0Pu/HgAV/v+FTqDCC3UOYj4d0BAiH78SHiUMcs/qnETRy3Zi05H3hnqwMFxgU4sOQesu"
+            "IOMFhIf77LbZDszuuIOP2cRl1RWuKQIcyHRkdw1uaZRqgm+u8yMCPEXhWsWhIr0IMyyImlibW0XmxId0EFHDq23CsPB0DopE"
+            "SWPl7HKanKQrEkmmEKspgUraWyhOpiuYtVR7BuIPEWPn3sdwQkFAHMbQv7uYDeJjM5wdiW/Z6d4ZrDPwtvETLonbXgaih1i3"
+            "yquRQzsWfbS9MNBkQBO2foHlCizZbjZjjabIycGAY/1aV9EzNxiQKR9oNU9wOUEgZa3WKC9HMMR4mT0G/PQ/cgN236jQn2og"
+            "YFidamBGWUKBMYikYLeL3rIgB0Ur3ZGYsygG+a3CQFMkO1lp7wwpILI9TRHQDGunKvyQp3yq0C0z9UBz7FNEP9CClgsap9F7"
+            "4pNt7uZvCbkNo1MFsiWOx/pCWZOe3CroGpEwzFOCyQMwTQbwQOwb+Tr6PLh6suDIW0wl8RbcOOpn6IsVzVcIn0g3l0tueW0E"
+            "58Jov+SLTJ4TpKLqo5I8XL2bC+mgwA/YZnNx7HDsK4qyz/3dLBYYHRokoMtghtJ5isvmFjhn59DywJPxJ/9evzUCBApMTWXn"
+            "4Wu6QB8QttGA52WBd2twLAwE6mW1bLpQ6uqL9zwEFWwaWmuxZULqMwuiosGGbLp5WmspztIw5VT0jhSfjcv1nYRzOIt0Xf9+"
+            "w4fTCxDKU2h8zRupEtwKifUrQC8QuXbVOxwvvp7xsiP0tHqzk+HUPB4w46FdC4suDwP9Ig2qZ8zlDmiKLGnA9fh+co/+UHZQ"
+            "tyJ+Z4HOArB77+Xw2GGwm3ETwMHt3ucUmU5Xn+u925yi+qMJJoNw5QT+eAeMt2604DocmzDjHFtqZnClJZuHIfHg7tTn+U6z"
+            "caSa4tbRkOENnHuWWnulzT3yl2QcdcYa3mcqM3PslDX/HVBWKo0bppP277So7sco7jvaO7II3LiCjGXuzN9vqOTnrazXq0+z"
+            "OkGd6SSVd3En689pb9hEnv8zGm3Fdw39QUAzmSjpD/kBia2oOQvBK4gW4yb+RshPWSA6jZg/IUOHzjz5QWGUMvKSl+TyD/qk"
+            "ITRMbBARAAAAAElFTkSuQmCC"
+        )),
+        'icon:pin|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:pin|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMe1rsTCu9P///+qqa28tcy+vr67tMq6s8m0"
+            "rMO7s8p/f3+wqMW1rMOvqLy5ssm6s8iqqv/AudB/f//MzMyZmZn/qv+WlrWZmcywmbC0rcPAuNC/f7/Mmcz/f/9/f7+Vjai4"
+            "r8fDudHJwdq2tsW/v/8AAP8A/wCqVaq1rcOq///Du9LBuc///wBVVVVVVaqqjaqymcyzq7+ysr/MzP///6oAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAqXQEtAAAAQHRSTlMA/fz8AQbQBK6QMG8CE0wqUTAD0QIFBwMLBQx0sQQFAgQNvFr/FgQBAQOKA3mMAQMDCQpA"
+            "KAUDAAAAAAAAAAAAYOAvdwAABUdJREFUeNrtWWlz2zgMJU3wkKzTd2y3TjZHj2279/7/n7YgxUuJ3RFl5cPOGNM6sUUDJB7w"
+            "ADCE3OQmN7nJ/0kAtlJyFCm3AFNrL/grlcCLCdXzF3yR7WOW/YKSZY+txA9e+FS+QW1lcxSUeaHi2JRocwpPfcJ9tt8FKqUz"
+            "LxSNie8tnu3T9dCSPEPtWmks+J6xLCfXwr0ixZzqzdM3oo9B5wUuuUIkKdXb3cenUCWR4/WvSb1kQX2MgfuELWtcNjY6SY76"
+            "g3YfRjTYQAs54WP9kzPnfKOdLtXXw+GrWtIIdXyQj/MS7l/QoIWqx/yhe/KQPyoabFMx6gxQcOH8M8OIbI1RuV5Lo6zF2PVP"
+            "BS/SoxVIZjUgkqLCD+5PVguc7vG3Sjj8ZywjkA5AY6Mf9WecyFP/+UkSnlkL+NKkwgCwsQ5C988J+fh2CX40t0DgETeJKc3x"
+            "y+H8fOVJGsVpWvHgRdwETzsAF25zqlhb6pey/xMfKHdMwZOOgAj4b5YWQMPaeVXlgaeBlH4faSgA2K1R/OK9dRppMpNiy6wh"
+            "1iH3uBHrI5Vygg+k7uDD73Fu9e81a3dGWba3FjjvdoKhUOPXhsodObgDVPjGOANpz7Md1RQH3crKHeHQrRwiP+CL8xBipxEu"
+            "gIserbLogfPRF/gxOIl3wnoo66ArfEB6Es1I0YVDZn0kdoPTeUVqag00sDD626jIWGmNhQU01gCtBxc35FFXJHOzKxkyyj1w"
+            "hwO9tnswnFM58bsySQCwc8TNzD/rEh2YmAr+tAkGOp5AKO+697UNUKryXNlfMS6NwjthF8/HGDBfWdjSZoLdpogpZAuzekoD"
+            "FOtCRaczQMW+C1sX7JTO5w5mNG7Ccu9COsVAZbLKgYz/PWsyXwKUfdSBjLlXJRjwYdoaLdtQHWazUAG2xkCbHqYrZwC1gAl2"
+            "KEW/e9Q0buhTgnMnGlgNpoqHowWu8wO+NCy2MNM0bp9YOmXHh+GVPxAMrQ1X6E+eQq81o0+WpBbgWSVLqDiGhF1oSB9Zjq8R"
+            "aRcx0gecI/ZhExk829hzrta+qI62OaXHypVRBw4ufIYioWKiZz2n2ZblV7LPvykh1Ld8j29s6+JYUKM1vGZCqZgHtDLhqAvp"
+            "Z1Mj8eWzLY5bndaOmlQ52AD6+2kW5pjaWQC+QC8UC9cZfXB1wyx8SmiN4qg3hATnozm0x7bBGZoGZTyUmfYczi3Ll71ltByY"
+            "CEA2cd7iEZ7PdecAbd+A2AzNtIWnnm5G4uRsABaue/LktBjemSo/XWiOkZeCIYCsW7Thcboq9sJXecc653xZMd8DiH2RMDFz"
+            "8ndoHwRfwaUWPDQbdVr/LqPNXSJ68GXDMFHiiBO3QurP4kK+R31e6pAGLxvFfjrjraP5Rv2RfilSED/k6CkNLiNsUmzE/Ves"
+            "gb2BYRslAcbZqPu1u3iKfE0DIEU0AI68DpEkwKA2GzgfA2mVoL/LU3lhm2s3JHY1b/QF5G/+vgVh+Cs4ietm6CI8KfIxAnrp"
+            "y0KcwqkT+FtijXy9467+R9hcp5/Av7s438rX1wyJA/5PKdncqeB2f48oCHvXq69/exmL7WfUp+rZeE2uFhl7RMKaxD6TZALh"
+            "PZXkwHyt3k1zy1/ETmnakBmta5iuhyHkG72ixlyWTYAhHsT/mfDPK+GuYhaaiAn/BLLa7gTrTTjuPme6I9T9O/4K/Tbt36D0"
+            "PWro4g7TARyyIcCAAEyuH4eD3TG6wywmN0A4cDeIt1MD4GpDZe4dEQBO3kUwoxVjopke4HAG0rb8vfbf8Z5Gm7yn8AWQm9yk"
+            "L/8BBbYzV7Iqwp4AAAAASUVORK5CYII="
+        )),
+        'icon:search|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAI9PUA/v4G9vgI7vAH+fkH+fkH9/cH9PUJ5ucI"
+            "9PUF6uwAqqoAv78Af38AysoD2NgG7e0J1/UAqtQAzuYA1KoG7/EkttozzMwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAsQu5pAAAAQHRSTlMA/QNu/K3Mkk8SLyoDBAIGCU8KBhUGcQcFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAALGnIEgAAAuBJREFUeNrtWVuboyAMxUC4aL109vr/f+lGayXYagHlYXfNNw9jO+SYc0hIGCEuu+yyyy77"
+            "dwy8FXG+xjrdO9RWGjJpa+heII/5F6KWWDFDWX+jL05zbx/eFf0otWCAgNsJ/p/uFY9getLyS/Rw2L8z1aZhLY4pQaut3vZP"
+            "YchDSpB/WX0w4/IRyL+pPhrmIwT+J401kulAckUImTqs+TG2ceO2dI012kMQQl4IpC/zriXwEtEH2kvRZpUH7dkhKXmtI5Df"
+            "kvFkM2IAgdzBer/TY+OD0OkyBAS9Syf6xD1fQRFJkEpQi9z/RpLrJcjUvdqLe/WRYGJp1kFVJhEAbksAO0sZj/prPCMSFGii"
+            "9IMfy3vcKeqMHFP7e5y9iEmqq2yPQge71QqXSJNUcBEKrFRoEgBA1JE5yv5SJgHYiSEV8V69jov1RWMVx6wv6ZgEYGYAbAGi"
+            "9puq9E3kAIi/HgDiAVqRI/IQKbJKFDk6faDDrG0an2iQl2hQxR1VAPZZtJLOZYClhg3wqSpm1CLeEtndcg1LuUZIK9f+wOn3"
+            "Dhzf+/1MOzOhxwjx2Huknvo9axub7UPftxXJhz44XX04qwBuZmlb6tTOyycz5Si8q0isuU/vWsb1g14Q9GtrR88Da+6b9A6e"
+            "ZfO4WTsBLQRzc83665zml+cCRYLWXyaMv9XB7GNzZsFJQzbe0Ow9V/wOpsFWBRNCTgjgMJyOtZFkBt9MajIvBoer2Xvb8hDE"
+            "gFUsRB5LQsgdv2o1k2exNI36asu9vR9laSw4m9O+qcMIs1gajwMwc1KpyZh7aINsyYyB1jiL4aUIymb6ZnWdkYfwWORqygBN"
+            "hkba5vnpjHCQJX9BdyNbXxLCCSw9CgQAhAXp7aWPFKffep7EUnzlLRbDxdL/yJIoy9K9FMJye95BUZYq/b2EDAwBXYH/xHCE"
+            "EvuIs4S/oBAA9QmoUQ6FAng0OzCIcv7ns7qgf1Ha/WWXlbA/WB8S7KocTDsAAAAASUVORK5CYII="
+        )),
+        'icon:search|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:search|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd7APxtBOkAAP9VAP9uBO1uBO1tBOtrBOb/"
+            "AP9TAKxmAdJrBOeqAP9WA9FlBdx/AL9/AH8/AP8/AL8AAH+qAKpVAFVoBt4/AH9VHKpmAJlxHMb/AAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADiazExAAAAQHRSTlMA/QRuAQOtzJJPAQQPLgMNKwQCBAQCAwNLBAkFCQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA6qXm/AAAAx9JREFUeNrtWWlzozAMFbJ8A4Zc7V7//2+uSdpgCIftwMzODu9DO9MGHU9CfnIADhw4cODA"
+            "/wPk2OFSo9ncNiEfGuWcto29+1FppjyYrvAKYLbLw94AGiaKAIJV1qexifkTAuiB9W8fCGQ3YGfafAfJHJTvluIMThWzEBVw"
+            "817zgJbFEthblbhyYMUKlOtYzI5fFasQJdjs+o7tS+EhXzxYk2l/yI/STfnh/+4arQZOBNQ59jnoQUvi45Xm999uUHsGbUb8"
+            "iIEN5c1yi4aAiLD2jVOG6emMQiOI0AC0wzeqRWj6AGSJp3cIqsC9REj+LRYBSZjaoRcR2MfpHMs+hxLSZkYZJKD9vJjJsuqL"
+            "lJhCbUXEo9iHIZ05JVW4iaof9nFon3VKiVlUj5/7QFTS0At6FE9L1WufH5QOUgZGGVm8oApNQgrYt4defoz6T7IEBzyMa6X9"
+            "fsmMRm2fNV5llj9Hukhw0B8E4oIU2W/SQo6DNWL/fQcUT9GPnMPSF5mii0wJXRS06XIXmavIaNOUF63MedHiH+OkI0OZS1xa"
+            "gqhht0rm3LjWS+Oa03NcC55ypPHgwHEXE6P9WNKBA/hTRAiGII6i/JOkH8tANlZzhz6Bk/25kSYfEXtJIsvp/kD86MVxRYnC"
+            "qA5S8AJ9YlM6UyC+Vbp2NC5Qhn5TGvWS7xkbiPuGkh2Eqso36wnqy1O+mK4lK1msa7Pl9S/Uz0J/qfcv/V4NdhOvrtO3TUKr"
+            "XnfvR3lfFluWs6j5RWBkRyrmocTktplxeYHGiSIWDOp0DzZcAdY9ZLDkH2EJHjJYIrO86uvPd1nySbjZJFQzzDCLpe44QDWV"
+            "har8fy4jDzkXYcbeO1+Obos68wh0G3nIYQlMe79R82+A9BDdpVo3D+98EN+Ape7a6zFsrMf3nj595ZDH0sOHX/UfMfM6HD1U"
+            "b8HSYi9vw1L8xUw+S/M5HCzlsHTbnaV6d5Y2r8OIpc8dPAxYEtfNCz1kyUvOHb4pCVgSv7dPYMDSHm9byJKwZHZx0H0lIKRg"
+            "Dvaxf9fNgBaAYDe0HAzuaL+TU7uaP3BgD/wFZ6cZIvzkllsAAAAASUVORK5CYII="
+        )),
+        'icon:search|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfSyAP//AP+qHfatHfl/AP+tHfmsHfeoHPOm"
+            "G/AAAP+0IP6WGeSqGfKzALNVAKqRGs5/AH9/ALqXAM6ZAP+dF+aPJNmmJO0AAH9VAP+XJOaZM8yqKtS/P/+qVf/MAP9/KtSR"
+            "JLacIPGuIPn/f/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAD6ew2AAAAQHRSTlMA/QMBbq0CzJJPLQH+EhQDAwwCBAUFKQoPAgMVBQYEAwUGBydlAgAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAuuJyzQAAAzBJREFUeNrtWdl2ozAMlfcNyN50b2f7/18cmbSxoQSwgYeZoofknBBruVeyJQOwyiqrrLLK"
+            "/yOSvkpKqXxjbAnlDaWO0jmNoDr8rKzhGoUbWz0AsNfZTHj19rcgkQhuD/hgHnDQUSNIQRpSoI0K2GYG97vUX2wo/gJHN1l/"
+            "qcktKYSFaWQ7BkaRPuGTmJAUOBkQXUJ2DIyCJoMi7uEx1wDoFrlKoCjS4LwQZSYP7y18tLHlFn8vrdENYkQeDRRM7Dtmfc3K"
+            "xdtdg3sOGfUgZRXp0Kj+kUrGnHNM+tI+xuEZkBkEiFhBO9+lBBscUCWTUwDCcpIdKVaKCCSWWmEbEevv+s8JnkIMVaKF5ygA"
+            "cytJHsEGkhIziW7FiKURjurM9kkMX31TVQ9/9IcornEekyjmo3KcBkcwUJeVo9We9Z2l1z+qtE2vDI6xkdl8l0CzDJGb/mUR"
+            "WTzBQOSXHdoEjh+1UOgEiALH6mlgWTgyRJKBz4NAHJgb68smJUuDW/RfNfAJkRsP0SHhsAmrdguRHJVP/zK2FxlpmlJoVU6h"
+            "jV9GmRnpSsuCvO5hx4G9SIwF89Z2bXq3a3Z3bY4ocykGwoGz66mEkM+I5SmpadkJMrwy8oOUaa3Rc9Q22lvsSQi9mU7sKqS8"
+            "V6Gr6rYg6TY039YlNkYsCgEb9NNXHpCaq36ssuTekb1EnaGtJ83W5LmLhgeb3Do2CMRk3QM9yNA2+sFWEZJVZB214GEyH5o/"
+            "+nfbmH0MsPRp08UcXmbv7eXJQ9UebAue0b8DY6VojlBKcxQtOqfNjBsSb4GMFZ4zMVM4J1nImKNgeFCehpL0o35x8yqBGDMV"
+            "JX9ZwW+p17+aEWah5I+DCufir2Foi+YPLQs5t2047sG9aQ34WBU1gIy2Y8iZ+r0JHPCxAhSK8JdqHjx5yeUZUKon/Pp7u9lc"
+            "ylm+s+49JQ8lL3vciP7UPr9RKl0jvhlQ6q/4WVAav/Pmo9SXBStK3xMlCcuiZOaPoYmSeKBuUZQG57upKIlygTcxMUpL5NHn"
+            "DFz4G+efS7xL8h2hBDz+BD/DMvprpqE6w3L6696enRbU7+91F1W/yipLyF+AdxnCCeMr2QAAAABJRU5ErkJggg=="
+        )),
+        'icon:search|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAC3sMa1rsTCu9L///+6ssmqqay+vr+8tcx/f3+7"
+            "tMu7tMqqqv+6s8m1rMS/v/+4s8evp7u0q8TBudDButGvqMuXlbKqmLLBudAAAP/HwNj/f//MzMyXl5dVVVV/f7h/f/+Njaq1"
+            "rcW2r8b/qv8A//+Zmcy/f7+2sMXMmczBtsdVVap/AACNqqqZzMyqVVWqVaq/f3+wnMSq/6rAr8zAuM/MzP/U1NT/AP///wD/"
+            "/38AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADni8yyAAAAQHRSTlMA/fz9AW4GBK0CzZIDUkwEMCgtsMoQDBKRAf8CBQYDBAIJaZEDAQUEGAUXAwIJBQMDBA0D"
+            "LXsFBgEBAgAAAAAAIv4gjAAAA/1JREFUeNrtWYdy2zAMBcUhUcsa3s5u0qTp3uP/P6ygJJK2Y8uhLN2lPePOvkskAsR7AAjQ"
+            "ACc5yUlOcpL/R1bxva/klrH+lV/FG0p/M9GrEV/g1yRLeITCk2wiAZjfmwmB6gseEEIbISTgxSVA3It6iRtNA6LUeo0oU6Tk"
+            "E2DieP0jgCRAfZVeLeoPSkMu4Oxo9GE2J0o92ZLKRpnBkWQzSMfUe6q+MUIpR4qOgF8Ax92v71qT0PyD0Pk1dPaB+RBZ/Q25"
+            "tGbbmFgGAi4642P1V6yScYAyJnSNFI8Gs448nCE+jR6lnkRJLtReZ3k6D60J9KEbDTGkev+ehyH5WLNS7/Y8Ca1zyLTfgWD5"
+            "EGr9hES4x7diparcgkmV2h84pfoxTeGyAwGBVZBgQmzifC+hGOsXaDhj0rX+QGpDsdiRTmwCs9JY4M6xyj5rBwjNdq9+AyKs"
+            "38GvB0cLrzXD+En3UXgLOalp8ugrR57Fx8YBtfTn/kJothEKJxYYFMSu3O+8L80+UoTMhWKuF7bG+AjyxgUawdcOMYqfiWSt"
+            "1Vy/GAonmr8QszHWflwktQGPFA4Fg8E3XQWS9mWWLMQydqAg0TGaH3L8vM6Fg75uOc4bZMeHkBVY0msDgZMBs0qyxbPiDeuR"
+            "Q81eM3CIuZdvYPF8iCS4k0zH00FIljp9Docpa6qRW5gyyHSipYcSbdIl0RgIu6zVgGCmVKQuvQW7MjVseqAWBc8Fc1+5TtrK"
+            "dcxy7Wrp1H2JtQPnumWSGTUxVGHp1Mn/uTZH1Q382N+b5ab9EmzldujfmEO/2AfSCmahPbndugopRagjFWvAzvhYjS4i3dqQ"
+            "7M6xMWKaZsXfZBe+/i9NQJVlrp0dznehWT4uIN6CSfgwndveMnduHRGVjOjml5JEAruU1jiay8Kmua+a3w7ttW9AUiqCpNaM"
+            "UvVJWUTsU8ziDrcLC19ES2uBBjz71ETApB5s1yY1rsZdZxbuZqYBrieoMOIokZr5twZb1V67+8DYNFiaScnMgBsTmmd9iN0t"
+            "CJiW61A8HWM94h2FEsaNmpT2zOHEM1+1hQ4oyWrUJ95u9ZQmdlDsiBJGq/hecbp1GaIG23kO9iqgK0oqhR6jkNBNDpDqKMOH"
+            "/paFLrdt6lIIIz8091HqMqHkWQUgi7csdEFJXVpgSGV8XoYowZwnhRrRVnUs94AS7tX3m9s1UZdudsbssXY8SnVAxeJKFyS5"
+            "1u/1g1J7xveCUvvFXj8o7ffhhNLLREkMjpKEYVHq1Go4oESDd4INiBIO8VPo34BFCT14P8AvMRolPJOWN/1zYFCihC6D6RC/"
+            "JVWDLSTluORDMGBaf/DPYTj9qD4Gdj6g/prrk5zkH5O/d0Qn7BnivGIAAAAASUVORK5CYII="
+        )),
+        'icon:vars|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PQC/PwH7u4H+vsI9fgG5eUI7u8AzMwH9fYG"
+            "5ugH9fYH+foJ19cJxskH9PQQChUAqqoAv78J1NYKvcAQFBsAv98H7u8AAP8QGiMAf38AqtQAqv8Av/8A2OUJ7u4AAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAADa6xufAAAAQHRSTlMA/QVN1TYn/AVrFFCuCf+O/wME////CGUB/wIGAwQUiAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAUqbvtAAAAn1JREFUeNrtWdmWqyAQhBZiAIlLMstd5///chAT4wKmJTB5oV5yIsdqaaS6aAnJyMjIyHgp"
+            "4N8RADpIxg/z3/j0UIhaCP6ZJIShVIxaMGX/xuaXFR1RSWwEwIPRCdhicGPeWFS0vPOXtEIRmXnzAw6CLvAxGeSejAERjO5E"
+            "6bzKhCuC4afR4Ihg8sP2E51O7utsnSUgKoC/eTu706QcAYqAAG+/zu6RYh0ATIrKvRHOZ/fSMwnw04tsV4HFoWfKtxEkR2I1"
+            "WTEdlf6tHCoVNZYIrXX/2UyKJErrQuTazqOWKQoCUdeKUKUoOLZk/jkoIRT/+1zJbL1ZjVH07/e6WJ5fU3OrVqKuhZJp0kz0"
+            "rQQxoVO8KGDfk7LsX8bqECPCfLv08nrdr2UvkKTDbkP/GzMLtnQO8Bv7nK0vJx3n41Poj6XIC416fM47n5j2cs1GjMzjPBgK"
+            "PrnuQoqyD8rQoUvm6bLfLTlKJhDuKbtNc9pfrDneVYQFcLgKImm8FFFJXuIq3BHKMg6/XWdVqGKAKr6W867VbXALhoIjXcX2"
+            "IeOBzvvE7gjHATBsjKnYgb4NbsFQwOvk+mcLTvqS+ajoxyn87db9jx/g6Qlqa74OOlm/IqV9vBngYa8g+xU7mhXLc29/cn20"
+            "4vsmqau5WFUa06vgEjsBvT5GWdchub9XEXYIXMu521Uk71UEHcTdh3GPqyiC8kNPTlNQxGmG9AEuTXNZB3A1Q2TgOd/V0mGv"
+            "chWxXlOvqwBeYKF4veSt+eA6OEToVRi8L13HO8ZV7MFS7KI2Kyau4yp1EL8gtKS9uw7zJ02LnwuDflmTfUVI+ZGiZ7Zn53Sf"
+            "WTIyMjIyBnwD9qcf8F5L3zwAAAAASUVORK5CYII="
+        )),
+        'icon:vars|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABDbPhGcf5/f/9BafRUVf4AAP9FcP1BafAAf/9D"
+            "avFEcf5Gcf4zZsxDbPg9ff83ZfIA//85WsxGcfxEb/xEcfwPCxY3Wu9Vqv9DbflGcf4/P/84W9s/a/dDbfo+aPI9Ydz/AP8/"
+            "f7////8AVapVKtRVVaoAAKoSESM/aPQ/avN/AP9/f38AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACYHKWDAAAAQHRSTlMA/f0CTgMB1isCEzcRBWsFDgH/r89Q/xUDjmoEB0CsLv8BBAEDBgMD/2SIAgIAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAnutMfgAAAw9JREFUeNrtmVt7ojAQhkdyIBxMgoiK2Frrds////dtwBOSxAYM2xveG59KM0MyycyXEWBi"
+            "YmJi4kuhYi6lfKdj2SfH02dERjEfUfiBeck5y+AY+bePAHAYNISFcud9+UHmQTBrCIJcgmMgog1BLlRIhmfzjYtljEh0eUg2"
+            "1vkI9ym8tuwrD69OhhDEyZ45sN/zO/vKA78N3CdxHSKdDHjYGdeD9oqFXBnTtzXwoLd984gg4ED0918PeP/Fwuw3XGtzIPDS"
+            "//0Xq9Wb+cmLNoWBDn46O4gyOWCJ3iz2Q5lph2EzJMi20HNlznAMitCPA5WdkPmgyYQlDjDWPWgzfhvJEmm2D0AGp4rS1RBy"
+            "o6L3yS5PUTtLeikHpJWuyxS81021CXF+Kjg5HqHgqNQSwW6Pt9uCEdg88/7fhcIYNHHONn/EE5XxaplQ09MaRJ+q7HHBy3Jb"
+            "pADI/zKrVd4uT4Fc8rV/DwjStnJgPjyoVY0uEJDLuzq4phWKHCDEGhXSrkJCdJUD+eu6hYlNTVUJS8/E5JemHKRIHWBJZT7Y"
+            "FWAV0vDC0pCGnVBbAitjBtWFbRqhf8HBuvbKDjZVYVEODz2E64OuKphFmaxWi/6llBlUBQ78OVBrRDThJYOZryWaBVIXjxXw"
+            "YOYnyGpHG7YRpbVuaaN7coXX1kwHjRX4xu/uQSuxGwWzVVDS55Lx8AJqTaBiLuYnhDyuO8kOycvDRygT6OvS9f8tOOOXzM+K"
+            "fvMf6NnCb5ctTTvkmotHaYlkFHZMiS/MdkCzcfoVeXO+Z7V89B6krNuvcJkDQtSVDcR3Ej6MlUateSDf+3WWdvl9Ksl3nxlq"
+            "rlAydkTo/QpRfy+tV6ixL4FjX2OHXcQtJdV0ER/SSrj0K3RR4KlX0cvBsHaOdYn0ds6whpRZdRgbUueWWh+sqsPcUmuaggw7"
+            "w0pNdZxHs9iW+ISvVCEeNGadEbSb7Kg4Pdl4uvdTiNvpOvbfr/gGH1fVsf1Qf47R4k8ZV7AUaDRGUQZyOH0exvmRoj4877L+"
+            "mSWDiYmJiYlR+QftCDlFOtoGVQAAAABJRU5ErkJggg=="
+        )),
+        'icon:vars|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd3APZqBONVAP4AAP9uBO5mAc5sBOpnBtds"
+            "BOlvBO7/AP9WAK5cBNFXBroODRZsBec6ALpdBsd/AH9/AL+qAP8/AJ8/AP8/H59hBs4UDSIAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAACrkkGxAAAAQHRSTlMA/QdOAwHVCjUna64BBBb//40E/wIEAwgECP//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAT6Ov8QAAAohJREFUeNrtmduWqyAMhmMAw6DY0dHOYb//e25qnWoRLEXo3PjddHVRE0CS/KQABwcHBwd/"
+            "ihiICAeRyz6vr589z2IeBWimWqUkQI0Z7AOwshgp2fg18fZDUxU3KoTAF9GfOYbwhVgWC0qO84P83G+sO5SquKMKMoRAUr4F"
+            "oQoLNY9JSW4PNaiySEKpoHYca1BFMhTw9fybiPl/fHjW0KzWwIFF2H9/93hgqyVEOvj3E+oABcVskcd+SQJf/ZIvYcBSHVPm"
+            "DoQx0MJYB9pylHyhzKNTRRtqCMP4sk5E1eAySyYpB8t03RKIHAVnclHlKDhjmdSSKcWkhvOe+evLpmrnIqZsI3ZMX9yOAxeu"
+            "0Qsodm00GeXQKoZZttns8m8JKpVO7wEBl8pBpvBgdvU3WHoN98FUNqILikLOvW9FL6vQ0NnKwS9H7COsfWqqM4lqmkfTrBMa"
+            "hSzAJMzOHdjdmK7LG440HMSYrru1/SGmZvpgxpy9b96SeTpFlBwSa1UhvcohwoMMVxVxDtaqogYq0m1RQWvx2KVVFZ0rDFQ6"
+            "+8IdaJItaO3HWhaI9FVQ/swlY/MC6hcVhHQFsW6sZDcPbmF+hX+Xrl9bcPKXzEdF/yop9hZ+v2y5UyyYpSVSi1l8iTpPvyKn"
+            "fDTpcXmMCULWgChCOYMdiEajXtiIs+c6S592Kvl8ZGi8QlHgHQTJozrIe4XKfQnMfY2Nu4j7+hWOiziPlUUnpyhI1Kt4xkFc"
+            "O8enOhztnBf0KnK31K6BxoKRa9UxPe3vVTyXD7/tVPH92FDPwyErcMzRp2moT1RP71UHpu9XaOhm1dGBztLiR6kMEnc1FLY0"
+            "orDlR/K6OeDlb5YaDg4ODg6y8h/nHSO6UiYR0wAAAABJRU5ErkJggg=="
+        )),
+        'icon:vars|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfP/AP9/AP+lG/CtAP+kGu+uHfqsG/ScGeSq"
+            "HPWZM8yvHfmYGueNGssNDBaoHPR/ALy1IP6YF9eqAKoAAP+ZAP+/P/+RJNqnK/d/H79/H99/GeV/Kqp/KtSZAMyWIuerIfPM"
+            "M/8WDiJ/AH9/P/+ZM/+iF9DMAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABpoXYKAAAAQHRSTlMA/QECTgMT1TYnawWuFf//jQT/DAMBBQQHBwgICgYGBRYuBf8CBAULBQAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAA+y0xRAAAAqNJREFUeNrtmdl2mzAQhoeRBKqCEjBgx1mapUnb93/CCrywSbYgmvRG31XOUTyDFub/NQBE"
+            "IpFI5L+C5c12+7tEqvjiGJkJmsdHEFwVSknzNyOID8CzpCPjZhah4zPQeXImT8FzI5gQzI802/QJNlmK/Q9NDOe2+U8hH8Q3"
+            "GXKvQGbeUv7wQiUTVD8mpbbvCYLKkiBkyrYnJn4SDEsGhHTF89/eOuYwP1cC+Ir4d3eODHy20SsT/PJOwFCHXCI9Lx/Um9xm"
+            "4KGOKbeXju5F82P+og1Htav4LSkV4/iFbyCGXgishsXOlFNT7M6jLHi5LvYUggC8TWHmkVMITieZpeRKcVmf1XkVtTAKIqhE"
+            "H8U02ni0heGXFvreOIdC8RSAwP4w+HmSoExV4TfSKMTQOcgQc8CBqxAwLq+ZhtLLcAj3oaqHI+Jz7BySXHz4PmftWpNSvqUn"
+            "/swLWpX68CZLVzFty3V2xlKGvejKteVElGs00wU34SY0jUsyXbJ4UXJ008y0QC51DpeQ/q5iXYK5q0DQSbglSvT8IImwrkKQ"
+            "mlNlfxEQJB9QTH9WcE+cZUtcumQk+YILqLvYvexuDuz+4rTYsfvT4CV2L74KSlGuv1dw6CXzmuh3/8GMSOFXhN9tW9oK2T9A"
+            "QzJBBtXBfJkdIlhCPNrH5GAfMXz8Ub9Ce2VAT//eWnh4Hb+Ir+YkdO4dl7/hVh4nl5D88Xqv4slcf1JPKofrMNewJ1evgvYS"
+            "SH2NXXcRd0mq5SIu1toiuykI1KtYkmBdO8e5RKmtYUTfq6BtqR16FdwbOXcdx18H6VUYHqal4uF6ICYWgONT0TZnj7BQiq17"
+            "57TJdXhXUMNz7zqeoSZwHQh7qQxyT9LiH5gNpPlI0X1med9u3+k+s0QikUjkwD/I1SiLwftSAAAAAABJRU5ErkJggg=="
+        )),
+        'icon:vars|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'icon:watch|#08f2f3': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAAAH9PQA/v4H+PgI7vAH+PkI5+gH9fYI9PQH9/gH"
+            "9/gH6+4Gv78AqqoL2+4E2dkF7e4AzMwAv/8Af38AVVUAf/8I7vAA/6oA/98ktrYkttoAAP8Av38AsswAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAi/ApYAAAAQHRSTlMA/QLP+7ITUTBvkC0EAxEHTQUEAgMCfgMIBwcBBAoAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAEt8c1gAAAt1JREFUeNrtWNnaozAITaFZtWrnn315/9ccUqeGxJhqW72ZcNN+ikAOB0IiRJUqVapUqVLl"
+            "rQKRvN349Ro/ad/pZLSllGm0tlaboVFqevwm60Z/lXiaBKWz5i0+RuuDDLbP0z85mLvGK/aVcRTxKSP0UGr1igf6FLQ8FUXq"
+            "jhSfRsdiBMpM/Cu0n59aBX3jwVkj0mz3QB9cbSFwjLNirxtdkLLGBBxvUkpE6bPiEqBQb8oEccclSBPU2igFbQtUcZrcJwG4"
+            "br0HEE3CHbyVVSRGJ9zFZqUHAlPHwSGxXYQed/8HKcf0qkSQjo2QR92HngDhz0WIPqkSu8IDiNZFtTr4WD9YW/K2YWojHqiA"
+            "lWsfwUTp5UGhC63gZrUHUL9CA/KtxPFcyAepJn2MKyjYorxa31FRWnMRwUPMCCx6uNkPWXN9wDSua1a7EHGaStAseyAAJ/v0"
+            "Y1m3vzHrH2XO5zGfgRZfNE/1Il2J/sgi4aSLmTUuj3sQhkW2VBCUPq7FVwpimDckGykYHpvKsZXIJwP+qPjn0OSa9hB5UMyD"
+            "/JbxAOBYDJ1gUwRcXLaj/gFY4Lebg0QJuEdJEfD4x1c50bEWMASGmQcQIQAJ0etMhsc4XKLWBROzNFyEDgj+FJ9S39ltE/vE"
+            "xo+gaIn0UQJaDBwg1eXqKzD+At2kid8BRBbmGYsJr6Wt08xUQyU1EQz7OwBVgKhbgsishogy8kSST+uTHFvJ0PSco6ncQFPf"
+            "TdiXOxQa7wdJqyAOZzA6J/3qUasgM78Xm11Y3dICVjS7cru25Uaxpl0XN5xWzPqp7MN2um7DebBl2mnIum2Zfr/eumWWNn0/"
+            "7kk+6wnxxKb/YGxRehyBkB2cNo4txcHLV2ZvSHoRh79l8CqOjhDw+nh6dFwz/MJLw+/+4/v+B5ADjlD7HwL3P8bufxA/4Cph"
+            "/8uQA65zDriQ2v9K7YBLwSOuNQ+4mK1SpUqVKlX+e/kLg+AcPXa6NngAAAAASUVORK5CYII="
+        )),
+        'icon:watch|#436cf8': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABCa/dGcv5UVf5/f/8AAP9Fcf1Da/dCbPhDbfk5"
+            "ZfUA//8+ff5Gcf1DbflDbPlDZ/IAf/9DbflFcfw6XfhVqv8/P/9VVao+afRFcPs0WtlFcP1Fcf3///8AVf8/P7//AP9FdP8A"
+            "VaouaNBmZv8A/wAkJNo/X79IbdoAP78AP/8zTOUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABqAd2NAAAAQHRSTlMA/fwDAgHPMFDPDwEFs7FvFgKNkgsDBAMpUgcxcQEDBAEQAwUFAQcIBwQECgAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAWhqdrwAAA5JJREFUeNrtWGd3qzAMFR54sAwJIbtp+/b7///vyRlgEyCjSb48dE7TNgZdS7oaNsAoo4wy"
+            "yiijjPJQ4Tk9SElpzh+tnOpP/5uZpo8DYczq0mYupFyvpZBzM7WojD1m8xQ/hcySMCBBQOxPECZFJiz0l82I4r32lBCruRaC"
+            "QCSVK1yMo6/oxw1SMQkC5Wo/gaggSBYUTbxbfb4BIxPSobwGIYmcwvf8bu9kakj9wVlhVt3lJ8oAnXNB/dEKgdG+mTugs7Pd"
+            "1ywKlPIgMg30JiOQ4DJsqbeBTpMwTFJUWbSQQ4m5d73+GKaT1vaJyhZCG/b2xrRZyYUiyvfTZApXu4mCSDzWk3At2g8JNNF7"
+            "KBRXIiB7Fm5wUb00tl6UjO/zlnNGowprR+ZBkEBexSbkgxtddIVcAmyPNYFzfvyDfgAsbYo7EJnl3sXw/izqd1SA9QDtpvkR"
+            "e/+bl9UeJLIesVyoo0GK5SU3zcC47lcTc9CDUv3Bj6XRhkNNe9ywmTjRJomBb8P71w47bQZBfKyXuHmxTlCZStar6rRRrvHr"
+            "xA21HrKBwdQta8i8Omol5vWxpOIHIp8KNXIiLpxNhat+hDeIHf0ky/M6ZN9AeuHEeMb1tvLcWSRENEstfsK88Q8JF1BGTWa0"
+            "6wYpmsyNZiDcNwV0spVtjPKeKp3Mk2dVz3LSSX0XQZlNB1uj3TYl3bGikehqONJ9BNnRrKRbdm5DqQtHvwHtLFWTzo72d8cd"
+            "G7Szv8Ixv6k/zXrqcS0H0dkWPBOsDQ6CPKMSh7Sh/zswD3vdDTDxHkOONwjqnfvzRtWEkaS/fJ4xSLoB1NTTsYUfNQJSwGsP"
+            "EaszwMa38m2jqqdzzj0ToIrqOoDgm113BMI55C3n6b5uvPIB8MX5iUutdBsGiPv6/fUAETMDLtJ9LhJXuwgj0h/kCNLuIAf0"
+            "6iDvaUp6aFpiIeoESLyaM0zToUSjD0k0KD/6SgWns7SzVGjHgoulAovd775iV8K8u9jFtxS74XJ9HgXcJbupXA82nBiKFgJJ"
+            "l4zf1nAGW2bstzRCik/gt7bMoabPGTRHEbKfdfPbm/7g2BIDlYcRSCULDUf/3Di2DA5e1u6lWAmxtGfaOwevwdGRnwbP3eH/"
+            "u0bHS8MvY4dT+f3D7/PH9+cfQF5whHr+IfD5x9jnH8RfcJXw/MuQF1znvOBC6vlXai+4FHzFteYLLmZHGWWUUUYZ5b+Xf4lV"
+            "M8jKEFRbAAAAAElFTkSuQmCC"
+        )),
+        'icon:watch|#6b05e5': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAABsBOd7APxuBOxVAP8AAP9uBOxmA9RrBOZrBOf/"
+            "AP9tBOpuBOxWAK1bANaqAP8/AL9lBdt/AH95ALw/AH8/AP9VAFX/AAAAAH9IAJFrA99tEsgAAKoAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAABHcicuAAAAQHRSTlMA/QTPAwGyEjBRAW+QBAsDBCoCBAQEAwECB0AOAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAABhqImAAAAwhJREFUeNrtWNdi6jAMFfIeWUBp7/j/77xKGLGdQQIkL9d6aGlCNY+OZANkyZIlS5YsWT4q"
+            "AvlDUHxaOVcqflIr/jkj2DmslNbGOGf0b92ZE4ifcf5CP7Vxkh0ewqR3ujX9dhgWO+3yMCLSdDbsO/rJwVJ78njMAGttlBTi"
+            "67m3gOPOh2GU8I0vZ8exw1Nh7vJSngqENjlLRGrAYjV2QLk5t+PQnAK+KgjKjmHDmh6kZEy2VUljYwbga43+0g9Tbai/jufz"
+            "kTrOkPnEAf8HFsOJg5apdp1+SachMr3QAqHHpPGrli8qFF3fCqI9S0VVKcbMIjQhBxdlnhHSgd84QQhx+8DJ3TLpEgccn6e/"
+            "8HGvkiJ+vNnufouq6IzYNiNtovpAfP0sTTWo0Cnm1VVP2xh11x0dtR5vz8hh5cNEyRLUvP+KxR0E99lCsTcdozLp9OXuqKDH"
+            "ESKYmouB4Bnq92VftQoaH1m+EzVhAv1CMNWAoX537CfKAFkO+nf4E71sAKf8b1jUm5XtO2PAG77vXPsFOvzPCQsowvxTpFXQ"
+            "eWZIRy5IBcYWlBixIOxfOVErbpsxwjPhVyJ0yGJk7aiUj/QHaKuKUd5mhRAh/mSYv2pA/xB4KSOsITTjnB2GQB9Rhq/SASGg"
+            "fy0xqtJIhe9+YozxXgVDIZIA+jLKE5xidE3MZVYkOn7JAAJ1+O4baxbkv4hjK6cms47xWNi+0qy0Ip4AAT4xSR4elhmI0Kqj"
+            "NPC+jtsYsIgzKVLvp4gqMl1kO1XkQ7m4yLMwraZgKsEuhmlY5rTRolcvN1rMBzFV8Ho0R/Qlu5wqiOzOU2RXwQTZ4Rqym6dr"
+            "N08US+h6duCcYMCnsnx4uXDgPBmZSQz+BGLtyJwb+hRzuGS1uy6uH/qza8uJ9rjrCsTaU83t8cq1ZXbxaru70CQlPNxfvXjN"
+            "ro7ivniK698vrY7Plt/jdXV8Y/ndfn3f/gCywxFq+0Pg9sfY7Q/iO1wlbH8ZssN1zg4XUttfqe1wKbjHteYOF7NZsmTJkiXL"
+            "fy//AMVrIhlWNxfTAAAAAElFTkSuQmCC"
+        )),
+        'icon:watch|#a81df2': ((96, 96), (0, 0, 0, 0), (
+            "iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAA/1BMVEUAAACpHfP/AP+tAP+tHfitHfh/AP+pG/GpHPOsHPal"
+            "GeusHfeYGeq2IP5/AL+aGtwAAP+uAK6ZAM6rIu5RAK2sIfFVAP+dG+d/AH91ANB/HbyWAPmTIdyhGNjMAP9VAFWRALaZM/+q"
+            "ANSyIPucIOuoIPQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAA4Ydf7AAAAQHRSTlMA/QEDz7ICMFBvEpAU/gQLAQMFEgQsAyYCBQgFFxcFAwcFBoYnRwAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAmTYUkwAAAxFJREFUeNrtWFmDoyAMxnCDV6852pnZ+///xY3tVgGpVVt9WfLgdARz50uAkESJEiVKlCjR"
+            "UwkEbUnAk5nXdPvuvyl/0Ppp7AUIfOZGHpTSWkkl87x9/bhn6As+pdKcZUhF88gYt1qeF+Fh9vg4KJ5FiKsDLj4mAr820qLG"
+            "MQGskWEuOsxUH8gurrxrRoUbZ3tHs+wuMf1tlp+oII1zxhCXRNDp6m/1kNq+aXo70QjcrELvMMxQzhnjTVRC25jCupjgHpLb"
+            "vquxvowoS2F2UqH4QAFbETqev+RFwF2Gm2RoIpMjJSAAqKzw7TdnrBMAl+wVtEmxPMwxRcaAIH6qvWpiCnHu5V8Ma7gIwW0b"
+            "Qn4GVaJHhBrI0TrcC65QV/p2Ab3L50D30MKIwth3htjjPTcJkrtKMdtBwabJkq0xZyClbbGYX66j+Cc5Deufs8KroNZo/CPP"
+            "iMq4lvurovUXvnZUKlhFXob4GxZkHnSZZa+hLxrJAG3MjB2ZTKXPXzsd5QszK4xn61bx5i3KWyUH5JV5tQnQVUYPN2zHBo2Q"
+            "7pevcXgV4OrvWUpD/Rs/aW+DJ8HEminUe6d8We5+Dr9jgKc8CXknoeCxsYOenFCxD7J1lvZR3GbHzoeNBEc/23cSJa9Oeu7c"
+            "TAB36ZYJ+NM4ElQvlYB02cyNlweRCMf0FKTqWLAd+DZsnDDy75iwN2T7PqoCHnvupIDHoxYlc+K78fmfbnXmIOM3UDlcoPY7"
+            "gJOfEJZ3dlNAuLXLVumpubiA2imyvosqNk7AgIswIjOCnH2ODvK9NC3i89CENHWjEBaatzS70Hw88KCipmXURxisCVCB2Fze"
+            "BLu4CRPBbhiudQwoxCS4Hmw4G9LDU161yyMbzmDL7NlgP1ouo1vmUNNHbd0hy5l1pzT9wbEFw/jHsssJUOVX900cWwYHr6Yy"
+            "36WUhwakTzMHr8HRsT2zwvX/GaPjveEXB2xRPzT8Lj++L38AWeEItfwhcPlj7PIH8RWuEpa/DFnhOmeFC6nlr9RWuBRc41pz"
+            "hYvZRIkSJUqU6L+nv8NUJFg7NHSOAAAAAElFTkSuQmCC"
+        )),
+        'icon:watch|#b7b0c6': ((96, 96), (0, 0, 0, 0), (
+            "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"
+        )),
+        'legend': ((160, 160), (26, 26, 26, 26), (
+            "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"
+            "Va0AAAAASUVORK5CYII="
+        )),
+        'panel': ((192, 192), (32, 32, 32, 32), (
+            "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"
+            "AABJRU5ErkJggg=="
+        )),
+        'tab|#171321': ((128, 96), (20, 20, 20, 20), (
+            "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"
+            "DzD1+gWLAAAAAElFTkSuQmCC"
+        )),
+        'tab|#211b30': ((128, 96), (20, 20, 20, 20), (
+            "iVBORw0KGgoAAAANSUhEUgAAAIAAAABgCAYAAADVenpJAAAGeklEQVR42u2YT2xc1RXGv3PuffPHM44TRx0IFeugIkEguE1M"
+            "JK+QmjakTaOnlj1rlmxHs+2SBSs2rGg0SkIDaqogIY0UHDcmkFgCwZqKoKniOLHHM553zzldeOxaRgksKsWZnN9y3nuzeN/v"
+            "fvfcR/gJ8jwP7XZbAdjWb0ePnprIsmol9tYtyQTBeWTEsG6pNkFF0R/cuPHx+o5LlOc5t9ttedjz9PBrBoAMAF59+cwxKL9m"
+            "pMcJ9ByI6jADDC7Ao4RgIALM1gz2DRlfA+snn31xcWHzBqNRzPazBWg2m9xqtRQAThw5+wYCvcXgYyFmMFWIFBAVEHn2ewEz"
+            "Q+CAEDIQMyQVUOgCxN65evP8B7szfagAo8qX2ZdOP8OI74WQnQQRBoOe9TfWZDjsk6iQaCL44t8rCiBwtMDBSqWqVcv1UKnU"
+            "CGYQKS4r0pvzX176fivbBwqwdcPxI2dmAoW/x5gd6m+syWpvGf1BL6gqQACBRqvf/N3vlX3ADAYDDGBmVCs1maxNo1quh5SK"
+            "22Lyh2s3Ly7ulmBbgCaa3EJLj734x19nIf6TORxY7a2kldVuFElgDqPbPfS9LgNgUBWEELF/spEma/ujqtwtJP124daH17ey"
+            "BgAePcUAMDOTPx05fMQcDtxbuyPL925HNQVz3K4aZ+9vBwDAHKGmWL53O95buyPM4UDk8NHMTP70zsx5tPrRQktjMXw/i6XG"
+            "am8lrdzvBiIG+ap/bEXY3KoZK/e7YbW3krJYasRi+H4LLW2iudkXc3NzsdPppNkX/vTnrJz9bbDRT/9Z/i6aKXzIGyMZiPGL"
+            "6WdTpVyNxUbxl/mlC+fm5uYiNzoNA0BgvA0QVteWSSTt2B2cxx+GSMLq2vLmyY3xNgBqdBpGAHDihbO/oSzMD4s+une+8+TH"
+            "mMbBZ7WUVWGFzF5dOv8vBgALejKLGfcHPVUVr/4xPR2oCvqDnmYxYwt6cscpgF5RVQyHffLz/TjPAYThsE+qCoBeAQCePXx6"
+            "EsDzIgWSJvbPu2PcAURImlikAIDnZw+fnuSCuESGfWqKzfp3xhlVgZqCDPsK4hIHzswInvyTtiEQJHBmvP3NwHniRgL4Yd9x"
+            "AVwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBc"
+            "AMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADH"
+            "BXBcAMcFcFwA5/8rAMH8VTxhjDJn0YLIEPyNPGH5G4JoQZyZDo1wn4nB7B6MfeVzABPDCPcz0yHPf3tpFcBXIWSIHNXMd4Nx"
+            "xcwQOWoIGQB8Nf/tpdXREGifMzNKpaptCkD+tsZx0zdDqVQ1ZgZgn28PgSR8uUiFVis13twGvAXGcP2DOaBaqXGRCiXhywDA"
+            "OfJwden8dZF0s1KucbVcF1XxFhiz1a8qqJbrUinXWCTdvLp0/nqOPHB3rksADIq/AobJ+rSFEAGov7exQRFCxGR92gDDZtaw"
+            "7lyXuNPppCaaPL904dywGFyZKNfi/slG8mFwvIa//ZONNFGuxWExuDK/dOFcE03udDppq+e5iSb+MfN1o5z0VgixcW/tjqzc"
+            "7wYQgcA+FzyOQx8UMMP+fQ2Zqh8MIqm7EfnF3y3+qttCCwCUtzsCwOJi+4ek8rqq3J2qHwzTU4cSE0M1bf+ps/eDBwDVBCbG"
+            "9NShNFU/GFTlblJ5fXGx/cPOzLe//HTQsTzPw5VPL/z7l08d/hSGU9VKfapUqohBLaWCVRU2agIi8lbYY0c8g8HMQESYqE7K"
+            "gamnrD4xFUXSbTH5/cKtDxfzPA/vfv2u4kFLOs/z0G63Zfal088w4nshZCdBhMGgZ/2NNRkO+yQqJJrIG2HvHPECRwscrFSq"
+            "WrVcD5VKjWAGkeKyIr05/+Wl77ey/XFf7KLZbHKr1VIAOHHk7BsI9BaDj4WYwVQhUkBURi3g7IUhL3BACBmIGZIKKHQBYu9c"
+            "vXn+g92Z/qQA/7tmAMgA4NWXzxyD8mtGepxAz4GoDjPAvAYe+axHBJitGewbMr4G1k8+++LiwkiPraa2B08MD2FUG7rzD44e"
+            "PTWRZdVK7K1bkgkX4BESw7ql2gQVRX9w48bH6zuzzfOcd1f+bv4L70PkxFkwGzwAAAAASUVORK5CYII="
+        )),
+        'tab|#3b3152': ((128, 96), (20, 20, 20, 20), (
+            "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"
+        )),
+        'value|#0d0b14': ((128, 96), (20, 20, 20, 20), (
+            "iVBORw0KGgoAAAANSUhEUgAAAIAAAABgCAYAAADVenpJAAAG+UlEQVR42u2YT2xc1RWHf+fc+97Ynoz/JO7EpFYxi5JQBASS"
+            "tImJ5G6QGjWERuipsGfNku1otixZsGLDikYjGmKQUgUJdaTguHECjhGEtAtMZBnjJLUTZ2zPu39OFx67rluSLlrFTM63nDf3"
+            "Lt7vu+ecdwn3IcsyU6vVIgBZ/+3AgeNdSdLZYRvL4oMjKA8MaxLxxS5ybmX18uWPljc9oizLuFarhXutp3s/EwAkAPD8cycP"
+            "I+IFIRwh0D4m2hFF7reH8v9HmAhR5K5AvibBBTA+/vSz0+Otx9SKSP5rASqVCler1QgAR/e//CoIr7OxhxObIsYA53OE4ADS"
+            "7LeHAgJjEiQ2BbOB8zli8OMQvHV+8v33tmZ6TwFaJT8MP3tiD2DfSW16jIix1FiQxaX50Fi5Tc43yfmcSA//9sgfgsSmktiC"
+            "FDt7pLdUNqViH4lE5D4/C/jXxj4fnV3P9gcFWP/Dkf0nDzHxmULS8cjS8t/D3M1vsbg0b9ZPPRFDw99+EojEjWrQWyqHgf5H"
+            "UeraaZpu9bso8aULk6cntkqwkWIFFa6iGg8/87tfWmP+ZE3ad2Nhxs/M/dU6vwpjEhCtjQXyn9uJ8oAhrLV7EUEIDontwODA"
+            "4/4nfYPWh3zBh/Cb8SsfXFzPGgC4tZYBYORQNmDYfGhN2jd3azp8M/OFDdHD2rTVakTD3/ZVYC0fa1OE6PHNzBd27tZ0sCbt"
+            "M2w+HDmUDWzOnFunH1VUY9Pl7xbSjvKNhRl/ffaqMcaCiDc2VX5Mc6GAiGGMxfXZq+bGwowvpB3lpsvfraIaK6isVY2RkRFb"
+            "r9f98NMv/T4tdP3h7spt/7fpSzbEACbWE98GbSFKhGGDnw8d9Ds6e2zeXH5lbOrMqZGREcvlelkAEJjeICJ8f3OanG+CWcNv"
+            "l7bAzHC+ie9vThMRAUxvAKByvSwEAEefPvErTjvGllfu4Nr0JdbX1r7sHToYuzq7EfPV4fNTo39hAAhExxJb4MWlmzEEtzbt"
+            "K+3VCogQgsPi0s2Y2AIHomP/nASJDopENFYWiYihlb8tewGIGI2VRRKJYKKDAMDDe0+UQPxk7ppwPmci0vzbM38QEZzPOXdN"
+            "gPjJ4b0nSuyokRKh20cH55qtuyFVoE0VgHNN+OhAhG5HjZQNGxEgEEh7/0MyCxAIAgTDRrglhyb/8BUE2hgClYcXFUAFUFQA"
+            "RQVQVABFBVBUAEUFUFQARQVQVABFBVBUAEUFUFQARQVQVABFBVBUAEUFUFQARQVQVABFBVBUAEUFUFQARQVQVABFBVBUAEUF"
+            "UFQARQVQVABFBVBUAEUFUFQARQVQVABFBVBUAEUFUFQARQVQVABFBVBUAEUFUFQARQVQVABFBVBUAEUFUFQARQVQVABFBVBU"
+            "AEUFUP63AhBEX8VDRitzDjEQAUYgEFEP2h0RgUBAgAkxECdSzEVwx3KCJCkAEACkb6oNjzwgSJICLCcQwZ1EijmPXRtdgsQv"
+            "06SAxKZRRDT+do1fBIlNY5oUAIlfjl0bXWIAiCKXiBjFzl4RiVoA2tQAkYhiZ68QMaLIpY0h0Iicdb4Ze0v9bEyis0Cb9n5j"
+            "EvSW+tn5ZjQiZwGAM2Tm/NToRe/zyVJxJ/eWyiEEByItA21z+IkQgkNvqRxKxZ3sfT55fmr0YobM8PzI/Np0EOVNEcHu/iFJ"
+            "bAExRpD2gjao/IQYIxJbwO7+IRERIMqbAGR+ZJ64Xq/7Cio8NnXm1KpbPtdd7LODA3t9jAGiXwRt8LEviDFgcGCv7y722VW3"
+            "fG5s6sypCipcr9f9erpcQQV/PvRV2ft4JbFpee7WdLg+e9UwGzCzzgU/wrIfY0SMAT/b80QY2DVknM/nreVnfj3xi/kqqgAQ"
+            "16+CIwDUJ2pzIYYXfcgXBnYNmccGn/KGLbzPNzbVtrC9y/367OZ9DsMWjw0+5Qd2DRkf8oUQw4v1idrc5szN+uI66pJlmTn3"
+            "yR9nfrp73yci8XjPjl09pWJviDHKat7gEBzi2jplu035EEQJiDGA2WBnzyPh0T1PyM7uAZv75ndR4m/Hr3wwkWWZefurt+Pm"
+            "+4F/IcsyU6vVwvCzJ/YA9p3UpseIGEuNBVlcmg+NldvkfJOcz0mrwfYJP7GpJLYgxc4e6S2VTanYRyIRuc/PAv61sc9HZ9ez"
+            "3XpB9G9UKhWuVqsRAI7uf/lVEF5nYw8nNkWMAc7nCMEB+qm4XT7yYUyCxKZgNnA+Rwx+HIK3zk++/97WTO8rwKa7IwAkAPD8"
+            "cycPI+IFIRwh0D4m2hHXBkO14AHHz0SIIncF8jUJLoDx8aefnR5vPaZWRPIDId+bVtmImzc4cOB4V5J0dtjGsvjgVIAHiDWJ"
+            "+GIXObeyevnyR8ubs82yjLeW/K38AzqpK00Vgxy4AAAAAElFTkSuQmCC"
+        )),
+        'value|#211b30': ((128, 96), (20, 20, 20, 20), (
+            "iVBORw0KGgoAAAANSUhEUgAAAIAAAABgCAYAAADVenpJAAAGeklEQVR42u2YT2xc1RXGv3PuffPHM44TRx0IFeugIkEguE1M"
+            "JK+QmjakTaOnlj1rlmxHs+2SBSs2rGg0SkIDaqogIY0UHDcmkFgCwZqKoKniOLHHM553zzldeOxaRgksKsWZnN9y3nuzeN/v"
+            "fvfcR/gJ8jwP7XZbAdjWb0ePnprIsmol9tYtyQTBeWTEsG6pNkFF0R/cuPHx+o5LlOc5t9ttedjz9PBrBoAMAF59+cwxKL9m"
+            "pMcJ9ByI6jADDC7Ao4RgIALM1gz2DRlfA+snn31xcWHzBqNRzPazBWg2m9xqtRQAThw5+wYCvcXgYyFmMFWIFBAVEHn2ewEz"
+            "Q+CAEDIQMyQVUOgCxN65evP8B7szfagAo8qX2ZdOP8OI74WQnQQRBoOe9TfWZDjsk6iQaCL44t8rCiBwtMDBSqWqVcv1UKnU"
+            "CGYQKS4r0pvzX176fivbBwqwdcPxI2dmAoW/x5gd6m+syWpvGf1BL6gqQACBRqvf/N3vlX3ADAYDDGBmVCs1maxNo1quh5SK"
+            "22Lyh2s3Ly7ulmBbgCaa3EJLj734x19nIf6TORxY7a2kldVuFElgDqPbPfS9LgNgUBWEELF/spEma/ujqtwtJP124daH17ey"
+            "BgAePcUAMDOTPx05fMQcDtxbuyPL925HNQVz3K4aZ+9vBwDAHKGmWL53O95buyPM4UDk8NHMTP70zsx5tPrRQktjMXw/i6XG"
+            "am8lrdzvBiIG+ap/bEXY3KoZK/e7YbW3krJYasRi+H4LLW2iudkXc3NzsdPppNkX/vTnrJz9bbDRT/9Z/i6aKXzIGyMZiPGL"
+            "6WdTpVyNxUbxl/mlC+fm5uYiNzoNA0BgvA0QVteWSSTt2B2cxx+GSMLq2vLmyY3xNgBqdBpGAHDihbO/oSzMD4s+une+8+TH"
+            "mMbBZ7WUVWGFzF5dOv8vBgALejKLGfcHPVUVr/4xPR2oCvqDnmYxYwt6cscpgF5RVQyHffLz/TjPAYThsE+qCoBeAQCePXx6"
+            "EsDzIgWSJvbPu2PcAURImlikAIDnZw+fnuSCuESGfWqKzfp3xhlVgZqCDPsK4hIHzswInvyTtiEQJHBmvP3NwHniRgL4Yd9x"
+            "AVwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBc"
+            "AMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADHBXBcAMcFcFwAxwVwXADH"
+            "BXBcAMcFcFwA5/8rAMH8VTxhjDJn0YLIEPyNPGH5G4JoQZyZDo1wn4nB7B6MfeVzABPDCPcz0yHPf3tpFcBXIWSIHNXMd4Nx"
+            "xcwQOWoIGQB8Nf/tpdXREGifMzNKpaptCkD+tsZx0zdDqVQ1ZgZgn28PgSR8uUiFVis13twGvAXGcP2DOaBaqXGRCiXhywDA"
+            "OfJwden8dZF0s1KucbVcF1XxFhiz1a8qqJbrUinXWCTdvLp0/nqOPHB3rksADIq/AobJ+rSFEAGov7exQRFCxGR92gDDZtaw"
+            "7lyXuNPppCaaPL904dywGFyZKNfi/slG8mFwvIa//ZONNFGuxWExuDK/dOFcE03udDppq+e5iSb+MfN1o5z0VgixcW/tjqzc"
+            "7wYQgcA+FzyOQx8UMMP+fQ2Zqh8MIqm7EfnF3y3+qttCCwCUtzsCwOJi+4ek8rqq3J2qHwzTU4cSE0M1bf+ps/eDBwDVBCbG"
+            "9NShNFU/GFTlblJ5fXGx/cPOzLe//HTQsTzPw5VPL/z7l08d/hSGU9VKfapUqohBLaWCVRU2agIi8lbYY0c8g8HMQESYqE7K"
+            "gamnrD4xFUXSbTH5/cKtDxfzPA/vfv2u4kFLOs/z0G63Zfal088w4nshZCdBhMGgZ/2NNRkO+yQqJJrIG2HvHPECRwscrFSq"
+            "WrVcD5VKjWAGkeKyIr05/+Wl77ey/XFf7KLZbHKr1VIAOHHk7BsI9BaDj4WYwVQhUkBURi3g7IUhL3BACBmIGZIKKHQBYu9c"
+            "vXn+g92Z/qQA/7tmAMgA4NWXzxyD8mtGepxAz4GoDjPAvAYe+axHBJitGewbMr4G1k8+++LiwkiPraa2B08MD2FUG7rzD44e"
+            "PTWRZdVK7K1bkgkX4BESw7ql2gQVRX9w48bH6zuzzfOcd1f+bv4L70PkxFkwGzwAAAAASUVORK5CYII="
+        )),
+        'value|#251d3a': ((128, 96), (20, 20, 20, 20), (
+            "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"
+        )),
+        'button16|#6b05e5': ((144, 96), (22, 22, 22, 22), (
+            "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"
+            "SUVORK5CYII="
+        )),
+        'button16|#332a4d': ((144, 96), (22, 22, 22, 22), (
+            "iVBORw0KGgoAAAANSUhEUgAAAJAAAABgCAYAAADy1PuhAAAGp0lEQVR42u3ZT2tc1xnH8d/znHPujOw6SU1p3QYKgdimBrUx"
+            "gygoJlKgOIsa4UWGpC/AkBeQTSBwGcgmkBeQkHWw6KSgqu7CoTQa46iLQZhUIHBi6KIYUkLSJLItzZw/Txcj2RNVlux2Jfv3"
+            "WYn5o8W9X855zh3BA6l1ZmZJe71eGn+11Tp3KISJpr8dLOUooAPDu2DpcJQYNzZXVi7dGX9vZmbG93qzBeiU/f7Pvje93W67"
+            "brebAWB6eu6IbPhZiMyKYbKgPCuQIwYzGBjQQSIwgYjB1hV6wwSrMFuyibS0vLy4vvPe/y8BCVAL0CnTk3MntWpcQMmvOhee"
+            "FhGYGUrJMDMwnQPKABGBqsP2Pc053oS6+TIcvL+8ungdqBXo2OjTDxhQjVo7W8vX86dfflNgr/tQPZlSRMqplGLFShEDxLjy"
+            "HOyFSGACmKiaqqh3Xr0PSHH4rUHe+eTah2/tbGLPgOq61k6nU85M/vaH8BMXvfcvxRyRUk45Z2cGMQOE2Txai9HWPRWBOeey"
+            "984HF5BSuoy08burq3/+93Yb499zu8Xz69Pnf+Fd84/e+zPD4SDGmDSX4raDYzyP5Ep0989STEsuBisphOqEiT/702Mnrnww"
+            "/96XdV1rr9ez3VYgAYCpqfNHG8l97HyYHA42Y8w5mPECP65RBedi1WiGnOLqwOcX+/2Fr+9NUICOnbYUqCUkmfc+TA4Gm3GY"
+            "GM/jvq0NUw6DwWb0PkyGJPNALaNWxraw7ePa9HNH36hC88JwuBljyoGXkADAijmgxCpMHP/Zj28OL//1D1fa7bZbW1szQQ1F"
+            "B3Zm6vxxJN+H2A8GwyilGCcduktVrFEFg8kt+DR1tb/wOWqIti61HACziNeCD0/EmErOjIe+L2eTGFMJPjxhEa8BsNallhMA"
+            "MnOqfThV6XNR95PNwQB8tkP3Gaqt2WjASv6XH/rjvbXubQVgscoveF8dSzkZ46E9hmpJOZn31bFY5RcA2GiaFjsroijFCk9d"
+            "tNeprBQrIgqInR07xssps4JSivAhIe2xhaGUImYFgJwCAJk+OXcEh9ynTt0zdzYGBWPPhoh2UQ5NNDSX/A/cyb/SKFrB8JSN"
+            "9i6uP7TvQmRmgOGpKFqp02AQJF4XeriMkJyGrSGaJy966Il61AznHfq/MCBiQMSAiAERAyJiQMSAiAERAyJiQMSAiAERAyJi"
+            "QMSAiAERAyJiQMSAiAERAyIGRMSAiAERAyIGRMSAiAERAyIGRMSAiAERAyIGRMSAiAERAyIGRAyIiAERAyIGRAyIiAERAyIG"
+            "RAyIiAERAyIGRAyIiAERAyIGRAyIiAERAyIGRAc7IIHxUtBD2WpGc4kCg+cVoYdi8LlE0WBlCME3IjJ6mWifdEQEEHwTrAx1"
+            "+friOiA3VByEWxntt3MJTMUBkBvL1xfXt4ZoWxNRqKoZE6L7LT0GqKqJKABbuzdEm3xkVqAqOtrJiHZdfaAqalYAk4+2A5Iw"
+            "dFdSGn7hnRduY7TX9uWdl5SGX4ShuwJAtNVq+d5a9xZgF4ML4lQztzHabftyqjm4IIBd7K11b7VaLa8r51YyAJGAd2OK34Xg"
+            "1TlhQvQ9zomF4DWm+J0EvAtAVs6tZEUHpd1u69X+wmfF8tveVRqcJo5CdHfrAhCcJu8qLZbfvtpf+Kzdbis6KHc7abfbrts9"
+            "ZdOn/3658o3fbA42Y0w58PJR8C42G80wTIO/LF/75Uvt9pp0u928Hdd4aJiaOn+0kdzHzofJ4WAzxpwDZ6LH99QVnItVoxly"
+            "iqsDn1/s9xe+3h6L7h3jt16o61r6/YWvIvIrJedrjUYzVN5HFc5EjxsVscr72Gg0Q8n5WkR+pd9f+Kqua8HYLxZu/Eu9Xs/q"
+            "utYP5t/78uc/eub3Be65EKoTohAAycwEgJiN6qRH65QlsnVU9y6HyrsqVC6ldBlpY+5vn/7pn3Vda6fTKTvno/9So9YORh98"
+            "/vTLbwrsdR+qJ1OKSDmVUqxYKWKjmJjSAX+2I4CJqqmKeufV+4AUh98a5J1Prn341s4m9g3o3nu1AJ0yPTl3UqvGBZT8qnPh"
+            "aRGBmaGUDDMDEzqoyw4gIlB12L6nOcebUDdfhoP3l1cXrwO1Ah3DfX5o3/fWj05no4l7enruiGz4WYjMimGyoDwrkCMGM3Al"
+            "OmhncxOIGGxdoTdMsAqzJZtIS8vLi+s77/1eR/wHUOvMzJL2er00/mqrde5QCBNNfztYypEBHSDeBUuHo8S4sbmycunO+Hsz"
+            "MzO+15st2GXL2uk/4YT/R3vu94cAAAAASUVORK5CYII="
+        )),
+        'chip|#08f2f3': ((144, 80), (30, 30, 30, 30), (
+            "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"
+            "q2V0ygAAAABJRU5ErkJggg=="
+        )),
+        'search|#0d0b14': ((160, 96), (26, 24, 26, 24), (
+            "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"
+        )),
+        'badge|#6b05e5': ((144, 72), (26, 24, 26, 24), (
+            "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"
+            "sdrr/Adepb/AVywJPAAAAABJRU5ErkJggg=="
+        )),
+        'badge|#08f2f3': ((144, 72), (26, 24, 26, 24), (
+            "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"
+            "vgAAAABJRU5ErkJggg=="
+        )),
+        'scrollthumb': ((28, 120), (12, 30, 12, 30), (
+            "iVBORw0KGgoAAAANSUhEUgAAABwAAAB4CAYAAADhaJLYAAAD90lEQVR42u3bvW4jVRQH8P//3Jlx7JnY5mM3CRuDJYogsQUV"
+            "DRTbAA8QkgK0SEjAK2xBkd2CYl8BkJCQoIjZBwCK3QIaKopFggJpE2dxsstH7PVHPDP3HgrHS7CSoChOaO4tr2bub865x67O"
+            "IY5YCmUDkFXQjvfWoaa8iMof0lYAeMpV2NlCe/KZFcAR1MPO5WGb61AzPmR9sXeJapad0VcF7gUq5nPkAIAAAZTYdpCfxfI7"
+            "pb21uhXfnzzjWHD84Ke1h8+UNf5IqG8mQSlRAAObY+iyxy8pgIKEKJoABNDN+12n/KrD3ofvNS/8dhjKw7AvFnffCFH4rBzM"
+            "LLRtD9uDYb6b5uyklpnTf70TCrUcGa1Ggc4XC0HFxOjke60Mw3ff3qp+PYlyEvvy0l/vx6bysTJFs9/N7z1KTTdzBAAhwYmc"
+            "qAJOR9eVhKL12cjWSklAjdCz7Q/euv/EJwdRHsQ+X/j9tUr05DeZ9u0v7R6bvVwIhdlX9IgCG3+DVYWCqMWBW6rEGrJk2umf"
+            "r7/TevrbscE1qFwHtPHcgznY5MfIyMWf2h299yiTghwPHQUPnaI+G7oXK2Wm1j2A6b60snFx5zpAAe4IQU1t4WYlLM01+z3b"
+            "7I4wPQE2/rBRIRHNbibNfs9WwtJcags3Rz+TO6MQbj3bXbCKXxWY+eFhB/3c0ZAnwiYjtaooBaIvXyiDwJ4hnl/eTFoCAEOr"
+            "K5UgLm4P9mw3Ox02jtSQ6GaO24M9Wwni4tDqCgAIAJD6igLYTXNiyms3zan7BgDI+qIWCb3ctxk6qaPI6aI7GKUI0Ukd+zYD"
+            "oZfXF7UoA9cpEVwYugypU04zRAJInXL078SFgeuUJBVVpeYEMfV87qMEodQ8FVXZ3zwLaxLm46I5z+VBD3rQgx70oAc96EEP"
+            "etCDHvSgBz3oQQ960IMe9KAHPehBD3rQgx70oAc96EEPetCDHvSgB88dVEylw/PYNTYkciSVgULPRB31DSuoDCJHSlHKfYW2"
+            "ChIiEqpOGYuEWpAQCm0VpdyX1S0OFLxbMiHKkahzOpXeTwJwTlGOREsmhIJ3V7c4GN2h8nsCqEbB1LNajQLlvvG4aAqGjXbe"
+            "G8wXZ0wSilo9XZTjtuskFJ0vzph23hsUDBsAIGu4HSxvJq1U80Y1iFmfjey0mpLrs5GtBjFTzRvLm0lrDbcDAa44hTIyw2vt"
+            "rL9TK8WmloRuuH+XPGFkxKh1vpaErlaKTTvr70RmeE2hBK44uQG6BiCrG3Pbe3ZwlShwqRxrPQldrqPU/BfMA2nMFagnoVsq"
+            "x0oUuGcHV1c35rYbgNwA3f8z/jCJnsuAxyR6LiMskyhwDkM6/5T12Ywh/Q01Umpq7kyJtgAAAABJRU5ErkJggg=="
+        )),
+        'scrolltrack': ((28, 120), (12, 30, 12, 30), (
+            "iVBORw0KGgoAAAANSUhEUgAAABwAAAB4CAYAAADhaJLYAAADpklEQVR42u3bvW5cVRAH8P/MnHP3w0mMKDCGtSMUISGUAhRZ"
+            "sgSSK6CkgC1TUJBXSEFNkVeAggdYeAA+mkggWTIWFFGEBAatvcQ2BSJRvLbvPTNDcb3YMZsPxcvSnCl3z85vZ+buVmcIDw8C"
+            "ugz09Pilrrza2Zq9z8EB4Jwluj1YuHv6DNAzAP6QpOOiK6MkL3eWXwT7ew5/E8ArBHrejnIxCA7fAfATgb6F0Rc/D1Z/P53j"
+            "MWB9cGHh9RcaFD8G6P0g4ZwDMFO464mPOYgEzAICkDTdB/zzQ68+2tr64c44lMZhlzpL75DwZ4HDfNIKVTpISUsyTeRudMID"
+            "ETtL8CCFx9AMQSKSpW1X+2BjsPblaZT+hS0ufSgcPoEDh9VeKsuhqFUEAEQ0pikO97rFwtGLoq2NOBNAgFq6trG59ulJlE5i"
+            "Ly1ceSty8ZXDdP/wHpXlPh9Dj48RXBQtazUuOIGlsvLt37bWvx4ZBIAB+MWLS3PR8SNTeG54eNfLco+JGE8T7oaimLF2Y5bM"
+            "0x8V4bV+f20XADGwwgA8Om6IFHOH1Z6W5fCpsbojjLIc8mG1pyLFXHTcqCe+wgQAi4tX5gvIBoDm3v6fUE30pG18VHtFgs+0"
+            "ngWAgxJ6aXNzfZsBIIC7QWKrSgeqWp0ZG81dtaIqHWiQ2ArgLo7mB4a/AQAplWeXTsUo58jgTme55U6X1RRmic4yu3GzNEuk"
+            "pnCny53OcovNtA2ieXeDwyZeocPI3QCieTNtM7M4gIT/PhKzOD/6T3yiQf88NNOMDGYwgxnMYAYzmMEMZjCDGcxgBjOYwQxm"
+            "MIMZzGAGM5jBDGYwgxnMYAYzmMEMZjCDGcxgBjP4f4A+BcsBgM2UAIQpgMFMiZllCPdtIgaBJ14pgZ2IAfdtZhnyYLC6T+S3"
+            "hAXMwd1tcj10A3NwYQGR3xoMVuuL4wb6DgBCKCZe4SjnyGAASLBe0mo/hqaIRB/dSD9bdQ6R6DE0JWm1n2C9I3AlbG6ubwPe"
+            "E4lUxLZOqroitlUkEuC92lgJDNw0AFQRrquWu404I0XRtrPMsr4637ZGnBHVcrciXAdAwE1jAAZ0ud9f21G3qwCo1TjvNXq8"
+            "afCkbXR3FEXbWo3zDoDU7Wq/v7ZTb6fApD5624Gu/HXvm1+emZ2/wyzvRmkSMSc3JXOlepmjftBP/57rL+UQjt5snNNWcUGI"
+            "iNXTtV+3vu+NWX8YxVQXPB5Ep7TC8iAKTGVJ5+R7k19D+huHshWgtv3G6AAAAABJRU5ErkJggg=="
+        )),
+    }
 
-    def _rounded(cv, color, x, y, w, h, r):
-        r = max(0, min(int(r), int(w) // 2, int(h) // 2))
-        if r <= 0:
-            cv.rect(color, (x, y, w, h))
-            return
-        cv.rect(color, (x + r, y, w - 2 * r, h))
-        cv.rect(color, (x, y + r, w, h - 2 * r))
-        for cx, cy in ((x + r, y + r), (x + w - r, y + r),
-                       (x + r, y + h - r), (x + w - r, y + h - r)):
-            cv.circle(color, (cx, cy), r)
+    _png_cache = {}
 
-    class _CanvasBg(_exports.Displayable):
-        def __init__(self, kind, fill=None, radius=14, **properties):
-            super(_CanvasBg, self).__init__(**properties)
-            self.kind = kind
-            self.fill = fill
-            self.radius = radius
-
-        def visit(self):
-            return []
-
-        def _grain(self, cv, w, h, dots, fibers):
-            # Deterministic dark grain/fiber: same size, same texture.
-            # Cached by render() below, so each size is drawn once.
-            seed = (w * 73856093) ^ (h * 19349663) ^ len(self.kind)
-            def rnd():
-                seed_holder[0] = (seed_holder[0] * 1103515245 + 12345) & 0x7fffffff
-                return seed_holder[0]
-            seed_holder = [seed or 1]
-            dark = (0, 0, 0, 34)
-            light = (255, 255, 255, 13)
-            for _i in range(dots):
-                x = rnd() % max(1, w - 8) + 4
-                y = rnd() % max(1, h - 8) + 4
-                cv.rect(dark if _i % 3 else light, (x, y, 2, 1))
-            for _i in range(fibers):
-                x = rnd() % max(1, w - 30) + 6
-                y = rnd() % max(1, h - 12) + 6
-                ln = 8 + rnd() % 18
-                cv.line((46, 242, 160, 12), (x, y), (x + ln, y + (rnd() % 3) - 1), 1)
-            # Soft vignette: translucent edge bands, no gradient fill.
-            for i in range(6):
-                a = 22 - i * 3
-                cv.rect((0, 0, 0, a), (i, i, w - 2 * i, 1))
-                cv.rect((0, 0, 0, a), (i, h - 1 - i, w - 2 * i, 1))
-                cv.rect((0, 0, 0, a), (i, i, 1, h - 2 * i))
-                cv.rect((0, 0, 0, a), (w - 1 - i, i, 1, h - 2 * i))
-
-        def _icon(self, cv, w, h):
-            name = self.kind[5:]
-            c = _rgba(self.fill or "#f5f5f4")
-            u = max(2, min(w, h) // 8)
-            cx, cy = w // 2, h // 2
-            if name == "pin":
-                cv.circle(c, (cx, cy - u), u + 2)
-                cv.polygon(c, [(cx - u, cy), (cx + u, cy), (cx, h - 2)])
-                cv.circle((18, 19, 21, 255), (cx, cy - u), max(1, u // 2))
-            elif name == "search":
-                cv.circle(c, (cx - u // 2, cy - u // 2), u + 2, u)
-                cv.line(c, (cx + u, cy + u), (w - 2, h - 2), u + 1)
-            elif name == "close":
-                cv.line(c, (u, u), (w - u, h - u), u + 1)
-                cv.line(c, (w - u, u), (u, h - u), u + 1)
-            elif name == "edit":
-                cv.polygon(c, [(u, h - u), (u + 1, h - 2 * u),
-                               (w - 2 * u, u), (w - u, 2 * u),
-                               (2 * u, h - u - 1)])
-                cv.line(c, (u, h - 1), (w - u, h - 1), u)
-            elif name in ("chevron_down", "chevron_up"):
-                dy = u if name == "chevron_down" else -u
-                cv.line(c, (u, cy - dy), (cx, cy + dy), u + 1)
-                cv.line(c, (cx, cy + dy), (w - u, cy - dy), u + 1)
-            elif name in ("arrow_left", "arrow_right"):
-                dx = -1 if name == "arrow_left" else 1
-                cv.line(c, (u, cy), (w - u, cy), u + 1)
-                cv.line(c, (cx + dx * u, u), (cx + dx * 2 * u, cy), u + 1)
-                cv.line(c, (cx + dx * u, h - u), (cx + dx * 2 * u, cy), u + 1)
-
-        def render(self, width, height, st, at):
-            w = max(1, int(width))
-            h = max(1, int(height))
-            key = (self.kind, self.fill, self.radius, w, h)
-            cached = _state.canvas_cache.get(key)
-            if cached is not None and _state.canvas_ok:
-                rv = _exports.Render(w, h)
-                rv.blit(cached, (0, 0))
-                return rv
-            rv = _exports.Render(w, h)
-            try:
-                if not _state.canvas_ok:
-                    raise RuntimeError("canvas disabled")
-                cv = rv.canvas()
-                kind = self.kind
-                if kind == "panel":
-                    _rounded(cv, _rgba("#050607"), 4, 4, w - 4, h - 4, 20)
-                    _rounded(cv, _rgba("#34363b"), 0, 0, w - 4, h - 4, 20)
-                    _rounded(cv, _rgba("#121315"), 1, 1, w - 6, h - 6, 19)
-                    # Subtle dark texture only on the panel background.
-                    self._grain(cv, w - 4, h - 4, 650, 80)
-                elif kind == "card":
-                    _rounded(cv, _rgba("#0a0b0c"), 4, 4, w - 4, h - 4, 14)
-                    _rounded(cv, _rgba("#0a0b0c"), 0, 0, w - 4, h - 4, 14)
-                    _rounded(cv, _rgba("#222327"), 1, 1, w - 6, h - 6, 13)
-                    # Mint index strip on the left edge.
-                    cv.rect(_rgba("#2ef2a0"), (1, 12, 8, max(0, h - 28)))
-                    cv.circle(_rgba("#2ef2a0"), (5, 12), 4)
-                    cv.circle(_rgba("#2ef2a0"), (5, h - 16), 4)
-                    self._grain(cv, w - 4, h - 4, 70, 10)
-                elif kind == "value":
-                    # Value badge: rounded surface, normal-size text.
-                    _rounded(cv, _rgba("#34363b"), 0, 0, w, h, 9)
-                    _rounded(cv, _rgba(self.fill or "#1c2620"),
-                             1, 1, w - 2, h - 2, 8)
-                elif kind == "tab":
-                    fill = _rgba(self.fill or "#1a1b1e")
-                    _rounded(cv, fill, 0, 0, w, h, 12)
-                    cv.rect(fill, (0, h // 2, w, h - h // 2))
-                elif kind == "legend":
-                    _rounded(cv, _rgba("#050607"), 4, 4, w - 4, h - 4, 14)
-                    _rounded(cv, _rgba("#2b2c30"), 0, 0, w - 4, h - 4, 14)
-                    _rounded(cv, _rgba("#111214f7"), 1, 1, w - 6, h - 6, 13)
-                    self._grain(cv, w - 4, h - 4, 130, 16)
-                elif kind.startswith("icon:"):
-                    self._icon(cv, w, h)
-                else:  # button / chip / ghost-hover
-                    fill = _rgba(self.fill or "#222327")
-                    if self.kind == "button":
-                        _rounded(cv, _rgba("#0a0b0c"), 2, 3, w - 2, h - 3,
-                                 self.radius)
-                    _rounded(cv, _rgba("#34363b"), 0, 0, w - 2, h - 3,
-                             self.radius)
-                    _rounded(cv, fill, 1, 1, w - 4, h - 5,
-                             max(0, self.radius - 1))
-                if len(_state.canvas_cache) > 96:
-                    _state.canvas_cache.clear()
-                _state.canvas_cache[key] = rv
-            except Exception:
-                _state.canvas_ok = False
-                _state.canvas_cache.clear()
-                try:
-                    solid = _exports.render(
-                        store.Solid(self.fill or "#121315"),
-                        w, h, st, at)
-                    rv.blit(solid, (0, 0))
-                except Exception:
-                    pass
-            return rv
+    def _png_displayable(key):
+        if key in _png_cache:
+            return _png_cache[key]
+        size, borders, chunks = _PNG_SURFACES[key]
+        import base64 as _base64
+        data = _base64.b64decode("".join(chunks))
+        img = renpy.display.im.Data(data, "modlab-" + key.replace("|", "-").replace(":", "-").replace("#", "") + ".png")
+        if borders == (0, 0, 0, 0):
+            disp = img
+        else:
+            disp = store.Frame(img, borders[0], borders[1], borders[2],
+                               borders[3], tile=False)
+        _png_cache[key] = disp
+        return disp
 
     def canvas_bg(kind, fill=None, radius=14):
-        if not _state.canvas_ok:
-            return store.Solid(fill or "#121315")
+        # Name kept for the screens; surfaces are embedded PNGs now.
         try:
-            return _CanvasBg(kind, fill, radius)
+            if kind in ("panel", "legend", "scrollthumb", "scrolltrack"):
+                key = kind
+            elif kind in ("badge", "search"):
+                key = kind + "|" + (fill or "#6b05e5")
+            elif kind.startswith("icon:"):
+                key = kind + "|" + (fill or "#b7b0c6")
+            elif kind == "card":
+                key = "card|" + (fill or "#221e30")
+            elif kind in ("chip", "tab", "value"):
+                key = kind + "|" + (fill or "#1c1929")
+            elif kind == "button" and radius >= 26:
+                key = "chip|" + (fill or "#1c1929")
+            elif kind == "button":
+                key = "button16|" + (fill or "#221e30")
+            else:
+                key = kind + "|" + (fill or "")
+            if key not in _PNG_SURFACES:
+                # Unknown fill: nearest shipped variant, never square.
+                prefix = key.split("|")[0] + "|"
+                for candidate in _PNG_SURFACES:
+                    if candidate.startswith(prefix):
+                        key = candidate
+                        break
+            return _png_displayable(key)
         except Exception:
-            _state.canvas_ok = False
-            return store.Solid(fill or "#121315")
+            return store.Solid(fill or "#100f16")
 
-    def icon(name, color="#a8a9ad"):
+    def icon(name, color="#b7b0c6"):
         return canvas_bg("icon:" + name, color, 0)
 
     # ---------- panel and hooks ----------
@@ -4668,24 +6849,46 @@ init 999 python in modlab:
         except Exception:
             pass
 
-    try:
-        # Styles execute before init 999 python, so canvas backgrounds
-        # for button/tab/chip/ghost are applied here, after the class.
+    def apply_png_styles():
+        # The square style statements at the end of this file run
+        # AFTER init 999 and overwrote these PNG backgrounds, so hub
+        # cards, group chips, the step multiplier and every style-
+        # based button rendered square on device while explicit
+        # frame backgrounds (list rows) were rounded. This is called
+        # again from init 9999, after the styles exist. Screens also
+        # set hub/chip/multiplier backgrounds explicitly.
         _st = store.style
-        _st.modlab_button.background = canvas_bg("button", "#222327", 10)
-        _st.modlab_button.hover_background = canvas_bg("button", "#1c2620", 10)
-        _st.modlab_button.selected_background = canvas_bg("button", "#1c2620", 10)
-        _st.modlab_button.insensitive_background = canvas_bg("button", "#17181b", 10)
-        _st.modlab_tab.background = canvas_bg("tab", "#1a1b1e")
-        _st.modlab_tab.hover_background = canvas_bg("tab", "#222327")
-        _st.modlab_tab.selected_background = canvas_bg("tab", "#2b2c30")
-        _st.modlab_chip.background = canvas_bg("button", "#1a1b1e", 24)
-        _st.modlab_chip.hover_background = canvas_bg("button", "#2b2c30", 24)
-        _st.modlab_chip.selected_background = canvas_bg("button", "#1c2620", 24)
-        _st.modlab_ghost.hover_background = canvas_bg("button", "#1c2620", 10)
-        _st.modlab_ghost.selected_background = canvas_bg("button", "#1c2620", 10)
+        _st.modlab_button.background = canvas_bg("button", "#221e30", 16)
+        _st.modlab_button.hover_background = canvas_bg("button", "#2c2640", 16)
+        _st.modlab_button.selected_background = canvas_bg("button", "#2c2640", 16)
+        _st.modlab_button.insensitive_background = canvas_bg("button", "#171422", 16)
+        _st.modlab_tab.background = canvas_bg("tab", "#171321")
+        _st.modlab_tab.hover_background = canvas_bg("tab", "#211b30")
+        _st.modlab_tab.selected_background = canvas_bg("tab", "#3b3152")
+        _st.modlab_chip.background = canvas_bg("button", "#1c1929", 26)
+        _st.modlab_chip.hover_background = canvas_bg("button", "#332a4d", 26)
+        _st.modlab_chip.selected_background = canvas_bg("button", "#6b05e5", 26)
+        _st.modlab_hero.background = canvas_bg("card")
+        _st.modlab_hero.hover_background = canvas_bg("card", "#2a243d")
+        _st.modlab_primary.background = canvas_bg("button", "#08f2f3", 16)
+        _st.modlab_primary.hover_background = canvas_bg("button", "#2afafc", 16)
+        _st.modlab_ghost.hover_background = canvas_bg("button", "#2c2640", 16)
+        _st.modlab_ghost.selected_background = canvas_bg("button", "#2c2640", 16)
+        _st.modlab_ghost.background = store.Solid("#00000000")
+        _st.modlab_tab.selected_background = canvas_bg("chip", "#6b05e5")
+        _st.modlab_chip.insensitive_background = canvas_bg("button", "#171422", 16)
+        _st.modlab_hero.selected_background = canvas_bg("card", "#2a243d")
+        _st.modlab_hero.insensitive_background = canvas_bg("card", "#171422")
+        _st.modlab_primary.selected_background = canvas_bg("button", "#08f2f3", 16)
+        _st.modlab_primary.insensitive_background = canvas_bg("button", "#171422", 16)
+        _st.modlab_vbar.thumb = canvas_bg("scrollthumb")
+        _st.modlab_vbar.hover_thumb = canvas_bg("scrollthumb")
+        _st.modlab_vbar.base_bar = canvas_bg("scrolltrack")
+
+    try:
+        apply_png_styles()
     except Exception:
-        _state.canvas_ok = False
+        pass
     _install_hooks()
     _register_callback("start_callbacks", _install_hooks)
     _register_callback("after_load_callbacks", _after_load)
@@ -4704,21 +6907,25 @@ screen modlab_overlay():
     $ _scale = max(0.9, min(1.1, min(_sw / 720.0, _sh / 1280.0))) if _sh > _sw else max(0.8, min(1.35, min(_sw / 1280.0, _sh / 720.0)))
     $ _fs = int(25 * _scale)
     $ _fs_small = int(20 * _scale)
-    $ _fs_title = int(32 * _scale)
+    $ _fs_title = int(34 * _scale)
     # Values stay the same size as their label: readable, never hero-sized.
     $ _fs_value = _fs
-    $ _btn_h = int(52 * _scale)
+    $ _btn_h = int(60 * _scale)
     $ _narrow = _pw < 900
     $ _row_pad = (int((13 if _narrow else 22) * _scale), int(15 * _scale))
     $ _padl = int(28 * _scale) if _narrow else int(42 * _scale)
     $ _padr = int(28 * _scale) if _narrow else int(42 * _scale)
     $ _cw = _pw - _padl - _padr
     $ _fs_tab = _fs_small if _narrow else _fs
-    $ _list_h = max(140, _ph - (int(575 * _scale) if _narrow else int(395 * _scale)) - (int(52 * _scale) if _s["editing"] else 0))
+    $ _list_reserve = (470 if _s["tab"] == "vars" else 400) if _narrow else (285 if _s["tab"] == "vars" else 230)
+    $ _list_h = max(140, _ph - int(_list_reserve * _scale) - (int(52 * _scale) if _s["editing"] else 0))
     $ _icon = int((16 if _narrow else 20) * _scale)
     $ _logo = modlab.logo()
     $ _logo_w = int(((120 if _narrow else 150) if _s["tab"] == "hub" else (90 if _narrow else 110)) * _scale)
     $ _logo_h = int(_logo_w * 510 / 800)
+    $ _mode_name = str(_settings.get("mode") or "lab").upper()
+    $ _mode_bg = "#6b05e5" if _mode_name == "LAB" else "#08f2f3"
+    $ _mode_fg = "#ffffff" if _mode_name == "LAB" else "#100f16"
 
     key "alt_K_m" action Function(modlab._ui, "toggle_panel")
     if _s["open"] and _s["tab"] != "hub":
@@ -4732,9 +6939,9 @@ screen modlab_overlay():
     if _settings.get("show_button", True) and not modlab.replay_active():
         textbutton "MODLAB":
             align (0.0, 0.0)
-            background "#121315"
-            hover_background "#1c2620"
-            text_color "#2ef2a0"
+            background modlab.canvas_bg("button", "#171422", 16)
+            hover_background modlab.canvas_bg("button", "#2c2640", 16)
+            text_color "#08f2f3"
             text_bold True
             text_size _fs_small
             action Function(modlab._ui, "toggle_panel")
@@ -4752,9 +6959,9 @@ screen modlab_overlay():
             align (1.0, 0.0)
             xoffset -14
             yoffset 14
-            background "#121315"
-            hover_background "#1c2620"
-            text_color "#2ef2a0"
+            background modlab.canvas_bg("button", "#171422", 16)
+            hover_background modlab.canvas_bg("button", "#2c2640", 16)
+            text_color "#08f2f3"
             text_bold True
             text_size _fs_small
             action Function(modlab._ui, "end_gallery_replay")
@@ -4767,20 +6974,27 @@ screen modlab_overlay():
             vbox:
                 spacing 4
                 for _w in modlab.watch_entries():
-                    text (_w["path"] + ": " + _w["display"]) size _fs_small color "#92949a" substitute False
+                    text (_w["path"] + ": " + _w["display"]) size _fs_small color "#a49db5" substitute False
 
     if not _s["open"] and not modlab.replay_active():
         $ _wt_inline = modlab.walkthrough_inline()
         if _wt_inline:
-            for _wt_ann, _wt_effects, _wt_x, _wt_y, _wt_w, _wt_h in _wt_inline:
-                $ _wt_right = (_wt_x + _wt_w) < (_sw * 0.70)
+            for _wt_choice, _wt_ann, _wt_effects, _wt_x, _wt_y, _wt_w, _wt_h in _wt_inline:
+                # Anchored to the choice itself: inside its right edge
+                # when the button is wide enough for text + plate (the
+                # usual game menu), otherwise glued 8px beside it.
+                # Never floating far from the choice it annotates.
+                $ _wt_pill_w = (len(_wt_ann) + 2) * _fs_small * 0.62 + 28
+                $ _wt_text_w = len(_wt_choice) * _fs_small * 0.58
+                $ _wt_inside = _wt_w > (_wt_text_w + _wt_pill_w + 56)
+                $ _wt_right = (_wt_x + _wt_w + _wt_pill_w + 16) < _sw
                 frame:
-                    xanchor (0.0 if _wt_right else 1.0)
-                    xpos (int(_wt_x + _wt_w + 14) if _wt_right else int(_wt_x - 14))
+                    xanchor (1.0 if (_wt_inside or not _wt_right) else 0.0)
+                    xpos (int(_wt_x + _wt_w - 10) if _wt_inside else (int(_wt_x + _wt_w + 8) if _wt_right else int(_wt_x - 8)))
                     yanchor 0.5
                     ypos int(_wt_y + _wt_h / 2)
                     background modlab.canvas_bg("legend")
-                    padding (12, 7)
+                    padding (10, 5)
                     text (chr(91) + _wt_ann + chr(93)) size _fs_small color modlab.wt_color(_wt_effects) substitute False
         else:
             $ _wt_lines = modlab.walkthrough_lines()
@@ -4805,23 +7019,23 @@ screen modlab_overlay():
                                 spacing 10
                                 frame:
                                     yalign 0.5
-                                    background "#2ef2a0"
+                                    background modlab.canvas_bg("chip", "#6b05e5")
                                     padding (0, 0)
-                                    xsize 8
-                                    ysize 8
+                                    xsize 10
+                                    ysize 10
                                     null
                                 text "Walkthrough" size _fs_small color "#f5f5f4" bold True
-                                text (str(len(_wt_lines)) + " choices") size _fs_small color "#92949a" substitute False
+                                text (str(len(_wt_lines)) + " choices") size _fs_small color "#a49db5" substitute False
                             frame:
                                 xfill True
-                                background "#2b2c30"
+                                background "#3b3152"
                                 padding (0, 0)
                                 ysize 1
                                 null
                             for _wt_pos, (_wt_text, _wt_ann, _wt_index, _wt_effects) in enumerate(_wt_lines):
                                 hbox:
                                     spacing 12
-                                    text (str(_wt_pos + 1) + ".") size _wt_ann_fs color "#a8a9ad" bold True xsize int(34 * _scale) text_align 1.0 substitute False
+                                    text (str(_wt_pos + 1) + ".") size _wt_ann_fs color "#b7b0c6" bold True xsize int(34 * _scale) text_align 1.0 substitute False
                                     text _wt_text size _wt_fs color "#f5f5f4" xsize int(_wt_w * 0.42) substitute False
                                     text (chr(91) + _wt_ann + chr(93)) size _wt_ann_fs color modlab.wt_color(_wt_effects) xsize int(_wt_w * 0.48) yalign 0.5 substitute False
 
@@ -4838,113 +7052,179 @@ screen modlab_overlay():
                 yfill True
                 vbox:
                     spacing int(8 * _scale)
-                    hbox:
-                        spacing 14
-                        if _logo:
-                            add _logo xysize (_logo_w, _logo_h) yalign 0.5
-                        else:
-                            text "ModLab" size _fs_title color "#f5f5f4" yalign 0.5
-                        text ("Universal  ·  v" + modlab.VERSION) size _fs_small color "#92949a" yalign 0.5 substitute False xfill False
-                        null width max(8, _cw - _logo_w - int(340 * _scale))
-                        button:
-                            style "modlab_ghost"
-                            yminimum _btn_h
-                            action Function(modlab._ui, "close_panel")
-                            hbox:
-                                spacing 6
-                                if modlab._state.canvas_ok:
-                                    add modlab.icon("close", "#2ef2a0") xysize (_icon, _icon) yalign 0.5
-                                text "Close" size _fs_small color "#a8a9ad" bold True yalign 0.5
-                    frame:
-                        xfill True
-                        background "#2b2c30"
-                        padding (0, 0)
-                        ysize 1
-                        null
+                    if _s["tab"] == "hub":
+                        hbox:
+                            spacing 14
+                            if _logo:
+                                add _logo xysize (_logo_w, _logo_h) yalign 0.5
+                            else:
+                                text "ModLab" size _fs_title color "#f5f5f4" yalign 0.5
+                            text ("Universal  ·  v" + modlab.VERSION) size _fs_small color "#a49db5" yalign 0.5 substitute False xfill False
+                            null width max(8, _cw - _logo_w - int(500 * _scale))
+                            frame:
+                                background modlab.canvas_bg("badge", _mode_bg)
+                                padding (int(18 * _scale), int(9 * _scale))
+                                yalign 0.5
+                                hbox:
+                                    spacing int(9 * _scale)
+                                    text "\u25cf" size int(13 * _scale) color ("#a81df2" if _mode_name == "LAB" else "#08f2f3") yalign 0.5 substitute False
+                                    text ("MODE  " + _mode_name) size _fs_small color "#f5f5f4" bold True yalign 0.5 substitute False
+                            button:
+                                style "modlab_ghost"
+                                yminimum _btn_h
+                                action Function(modlab._ui, "close_panel")
+                                hbox:
+                                    spacing 6
+                                    if modlab._state.canvas_ok:
+                                        add modlab.icon("close", "#08f2f3") xysize (_icon, _icon) yalign 0.5
+                                    text "Close" size _fs_small color "#b7b0c6" bold True yalign 0.5
+                        frame:
+                            xfill True
+                            background "#3b3152"
+                            padding (0, 0)
+                            ysize 1
+                            null
                     $ _sections = [("vars", "Variables", "Edit game values"), ("watch", "Watch", "Pinned values on screen"), ("labels", "Labels", "Browse scene labels"), ("gallery", "Gallery", "Unlock or replay scenes"), ("history", "History", "Undo recent edits"), ("persistent", "Persistent", "Values across saves"), ("config", "Config", "Settings and diagnostics")]
                     if _s["tab"] == "hub":
-                        text "Choose a section" size _fs_title color "#f5f5f4" bold True
-                        text ("Current label: " + str(modlab.get_current_label()) + "  ·  Mode: " + str(_settings.get("mode"))) size _fs_small color "#92949a" substitute False
-                        $ _cols = 2 if _narrow else 3
-                        $ _rows = 4 if _narrow else 3
-                        $ _card_w = int((_cw - (_cols - 1) * 16) / _cols)
-                        $ _hub_h = _ph - int((380 if _narrow else 335) * _scale)
-                        $ _card_h = int((_hub_h - (_rows - 1) * 16) / _rows)
-                        grid _cols _rows:
+                        $ _hero_sections = [("vars", "Variables", "Edit game values", "vars"), ("gallery", "Gallery", "Unlock or replay scenes", "gallery")]
+                        $ _small_sections = [("watch", "Watch", "Pinned values on screen", "watch"), ("labels", "Labels", "Browse scene labels", "labels"), ("history", "History", "Undo recent edits", "history"), ("persistent", "Persistent", "Values across saves", "persistent"), ("config", "Config", "Settings and diagnostics", "config")]
+                        $ _hub_h = max(320, _ph - int((235 if _narrow else 190) * _scale))
+                        $ _hero_h = int(_hub_h * (0.42 if _narrow else 0.50))
+                        $ _small_h = _hub_h - _hero_h - 16
+                        $ _hero_w = int((_cw - 16) / 2)
+                        hbox:
                             spacing 16
-                            for _tab, _label, _desc in _sections:
+                            for _tab, _label, _desc, _icon_name in _hero_sections:
                                 button:
-                                    style "modlab_button"
-                                    xysize (_card_w, _card_h)
+                                    style "modlab_hero"
+                                    background modlab.canvas_bg("card")
+                                    hover_background modlab.canvas_bg("card", "#2a243d")
+                                    xysize (_hero_w, _hero_h)
                                     action Function(modlab._ui, "set_tab", _tab)
                                     vbox:
-                                        spacing 8
-                                        text modlab.escape_text(_label) size _fs_title color "#f5f5f4" bold True
-                                        text modlab.escape_text(_desc) size _fs_small color "#a8a9ad"
-                                        text "Open" size _fs_small color "#2ef2a0" bold True
-                            frame:
-                                xysize (_card_w, _card_h)
-                                background modlab.canvas_bg("card")
-                                padding (18, 16)
-                                vbox:
-                                    spacing 8
-                                    text "ModLab" size _fs_title color "#2ef2a0" bold True
-                                    text "One section at a time. Back returns here." size _fs_small color "#a8a9ad"
+                                        spacing int(10 * _scale)
+                                        if modlab._state.canvas_ok:
+                                            add modlab.icon(_icon_name, "#a81df2" if _tab == "vars" else "#08f2f3") xysize (int(44 * _scale), int(44 * _scale))
+                                        text modlab.escape_text(_label) size int(42 * _scale) color "#f5f5f4" bold True
+                                        text modlab.escape_text(_desc) size _fs_small color "#b7b0c6"
                         if _narrow:
-                            null height 1
+                            grid 2 3:
+                                spacing 16
+                                for _tab, _label, _desc, _icon_name in _small_sections:
+                                    button:
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("card")
+                                        hover_background modlab.canvas_bg("card", "#2a243d")
+                                        xysize (_hero_w, int((_small_h - 32) / 3))
+                                        padding (int(34 * _scale), int(20 * _scale), int(18 * _scale), int(20 * _scale))
+                                        action Function(modlab._ui, "set_tab", _tab)
+                                        vbox:
+                                            spacing 6
+                                            if modlab._state.canvas_ok:
+                                                add modlab.icon(_icon_name, {"watch": "#436cf8", "labels": "#6b05e5", "history": "#08f2f3", "persistent": "#436cf8", "config": "#a81df2"}.get(_tab, "#a81df2")) xysize (int(30 * _scale), int(30 * _scale))
+                                            text modlab.escape_text(_label) size _fs color "#f5f5f4" bold True
+                                            text modlab.escape_text(_desc) size _fs_small color "#b7b0c6"
+                                frame:
+                                    xysize (_hero_w, int((_small_h - 32) / 3))
+                                    background modlab.canvas_bg("card")
+                                    padding (int(34 * _scale), int(20 * _scale), int(18 * _scale), int(20 * _scale))
+                                    vbox:
+                                        spacing 6
+                                        text "Status" size _fs color "#08f2f3" bold True
+                                        text ("Mode " + str(_settings.get("mode")) + " · backup " + ("ready" if modlab._state.backup_done else "not made yet")) size _fs_small color "#b7b0c6" substitute False
+                        else:
+                            hbox:
+                                spacing 16
+                                for _tab, _label, _desc, _icon_name in _small_sections:
+                                    button:
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("card")
+                                        hover_background modlab.canvas_bg("card", "#2a243d")
+                                        xysize (int((_cw - 64) / 5), _small_h)
+                                        padding (int(34 * _scale), int(22 * _scale), int(18 * _scale), int(22 * _scale))
+                                        action Function(modlab._ui, "set_tab", _tab)
+                                        vbox:
+                                            spacing int(10 * _scale)
+                                            if modlab._state.canvas_ok:
+                                                add modlab.icon(_icon_name, {"watch": "#436cf8", "labels": "#6b05e5", "history": "#08f2f3", "persistent": "#436cf8", "config": "#a81df2"}.get(_tab, "#a81df2")) xysize (int(32 * _scale), int(32 * _scale))
+                                            text modlab.escape_text(_label) size _fs color "#f5f5f4" bold True
+                                            text modlab.escape_text(_desc) size _fs_small color "#b7b0c6"
                     else:
                         $ _has_search = _s["tab"] in ("vars", "labels", "gallery", "persistent")
-                        $ _search_w = (_cw if _narrow else min(int(_cw * 0.44), int(620 * _scale))) if _has_search else 0
+                        $ _search_w = (_cw if _narrow else min(int(_cw * 0.40), int(620 * _scale))) if _has_search else 0
                         if _narrow:
                             vbox:
                                 spacing 10
                                 hbox:
                                     spacing 16
-                                    textbutton "Back" style "modlab_button" text_size _fs text_color "#2ef2a0" text_bold True yminimum _btn_h action Function(modlab._ui, "go_home")
+                                    textbutton "Back" style "modlab_button" text_size _fs text_color "#08f2f3" text_bold True yminimum _btn_h action Function(modlab._ui, "go_home")
                                     vbox:
                                         spacing 2
                                         text modlab.escape_text(dict((t, l) for t, l, d in _sections).get(_s["tab"], _s["tab"])) size _fs_title color "#f5f5f4" bold True
-                                        text modlab.escape_text(dict((t, d) for t, l, d in _sections).get(_s["tab"], "")) size _fs_small color "#92949a"
+                                        text modlab.escape_text(dict((t, d) for t, l, d in _sections).get(_s["tab"], "")) size _fs_small color "#a49db5"
+                                    null width max(8, _cw - int(650 * _scale))
+                                    frame:
+                                        background modlab.canvas_bg("badge", _mode_bg)
+                                        padding (int(16 * _scale), int(9 * _scale))
+                                        yalign 0.5
+                                        hbox:
+                                            spacing int(8 * _scale)
+                                            text "\u25cf" size int(12 * _scale) color ("#a81df2" if _mode_name == "LAB" else "#08f2f3") yalign 0.5 substitute False
+                                            text ("MODE  " + _mode_name) size _fs_small color "#f5f5f4" bold True yalign 0.5 substitute False
+                                    textbutton "Close" style "modlab_ghost" text_size _fs_small text_color "#b7b0c6" text_bold True yminimum _btn_h action Function(modlab._ui, "close_panel")
                                 if _has_search:
                                     frame:
                                         xsize _search_w
-                                        background modlab.canvas_bg("card")
-                                        padding (14, 6)
+                                        background modlab.canvas_bg("search", "#0d0b14")
+                                        padding (int(18 * _scale), 0, int(8 * _scale), 0)
+                                        ysize _btn_h
                                         hbox:
                                             spacing 10
                                             if modlab._state.canvas_ok:
-                                                add modlab.icon("search", "#2ef2a0") xysize (_icon, _icon) yalign 0.5
+                                                add modlab.icon("search", "#08f2f3") xysize (int(22 * _scale), int(22 * _scale)) yalign 0.5
                                             if _s["search_editing"]:
-                                                input value VariableInputValue("_modlab_search") color "#f5f5f4" bold True size _fs pixel_width max(80, _search_w - int(210 * _scale)) yalign 0.5
-                                                textbutton "Done" style "modlab_ghost" text_size _fs_small text_color "#a8a9ad" yminimum _btn_h action Function(modlab._ui, "blur_search")
+                                                input value VariableInputValue("_modlab_search") color "#f5f5f4" bold True size _fs pixel_width max(80, _search_w - int(118 * _scale)) yalign 0.5
+                                                textbutton "Done" style "modlab_ghost" text_size _fs_small text_color "#b7b0c6" yminimum _btn_h yalign 0.5 text_yalign 0.5 padding (int(10 * _scale), 0) action Function(modlab._ui, "blur_search")
                                             else:
-                                                textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") style "modlab_ghost" text_size _fs text_color "#a8a9ad" yminimum _btn_h xsize max(80, _search_w - int(210 * _scale)) text_xalign 0.0 action Function(modlab._ui, "focus_search")
-                                            textbutton "clear" style "modlab_ghost" text_size _fs_small text_color "#92949a" yminimum _btn_h action Function(modlab._ui, "clear_search")
+                                                textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") style "modlab_ghost" text_size _fs text_color "#b7b0c6" yminimum _btn_h yalign 0.5 padding (0, 0) text_yalign 0.5 xsize max(80, _search_w - int(118 * _scale)) text_xalign 0.0 action Function(modlab._ui, "focus_search")
+                                            textbutton "x" style "modlab_ghost" text_size _fs text_color "#08f2f3" text_bold True xsize int(48 * _scale) yalign 0.5 padding (0, 0) text_xalign 0.5 text_yalign 0.5 yminimum _btn_h action Function(modlab._ui, "clear_search")
                         else:
                             hbox:
                                 spacing 16
-                                textbutton "Back" style "modlab_button" text_size _fs text_color "#2ef2a0" text_bold True yminimum _btn_h yalign 0.5 action Function(modlab._ui, "go_home")
+                                textbutton "Back" style "modlab_button" text_size _fs text_color "#08f2f3" text_bold True yminimum _btn_h yalign 0.5 action Function(modlab._ui, "go_home")
                                 vbox:
                                     spacing 2
                                     yalign 0.5
                                     text modlab.escape_text(dict((t, l) for t, l, d in _sections).get(_s["tab"], _s["tab"])) size _fs_title color "#f5f5f4" bold True
-                                    text modlab.escape_text(dict((t, d) for t, l, d in _sections).get(_s["tab"], "")) size _fs_small color "#92949a"
+                                    text modlab.escape_text(dict((t, d) for t, l, d in _sections).get(_s["tab"], "")) size _fs_small color "#a49db5"
                                 if _has_search:
-                                    null width max(8, _cw - _search_w - int(430 * _scale))
+                                    null width max(8, _cw - _search_w - int(720 * _scale))
                                     frame:
                                         xsize _search_w
-                                        background modlab.canvas_bg("card")
-                                        padding (14, 6)
+                                        background modlab.canvas_bg("search", "#0d0b14")
+                                        padding (int(18 * _scale), 0, int(8 * _scale), 0)
+                                        ysize _btn_h
                                         hbox:
                                             spacing 10
                                             if modlab._state.canvas_ok:
-                                                add modlab.icon("search", "#2ef2a0") xysize (_icon, _icon) yalign 0.5
+                                                add modlab.icon("search", "#08f2f3") xysize (int(22 * _scale), int(22 * _scale)) yalign 0.5
                                             if _s["search_editing"]:
-                                                input value VariableInputValue("_modlab_search") color "#f5f5f4" bold True size _fs pixel_width max(80, _search_w - int(210 * _scale)) yalign 0.5
-                                                textbutton "Done" style "modlab_ghost" text_size _fs_small text_color "#a8a9ad" yminimum _btn_h action Function(modlab._ui, "blur_search")
+                                                input value VariableInputValue("_modlab_search") color "#f5f5f4" bold True size _fs pixel_width max(80, _search_w - int(118 * _scale)) yalign 0.5
+                                                textbutton "Done" style "modlab_ghost" text_size _fs_small text_color "#b7b0c6" yminimum _btn_h yalign 0.5 text_yalign 0.5 padding (int(10 * _scale), 0) action Function(modlab._ui, "blur_search")
                                             else:
-                                                textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") style "modlab_ghost" text_size _fs text_color "#a8a9ad" yminimum _btn_h xsize max(80, _search_w - int(210 * _scale)) text_xalign 0.0 action Function(modlab._ui, "focus_search")
-                                            textbutton "clear" style "modlab_ghost" text_size _fs_small text_color "#92949a" yminimum _btn_h action Function(modlab._ui, "clear_search")
+                                                textbutton modlab.escape_text(_s["search"] if _s["search"] else "tap to search") style "modlab_ghost" text_size _fs text_color "#b7b0c6" yminimum _btn_h yalign 0.5 padding (0, 0) text_yalign 0.5 xsize max(80, _search_w - int(118 * _scale)) text_xalign 0.0 action Function(modlab._ui, "focus_search")
+                                            textbutton "x" style "modlab_ghost" text_size _fs text_color "#08f2f3" text_bold True xsize int(48 * _scale) yalign 0.5 padding (0, 0) text_xalign 0.5 text_yalign 0.5 yminimum _btn_h action Function(modlab._ui, "clear_search")
+                                if not _has_search:
+                                    null width max(8, _cw - int(760 * _scale))
+                                frame:
+                                    background modlab.canvas_bg("badge", _mode_bg)
+                                    padding (int(18 * _scale), int(9 * _scale))
+                                    yalign 0.5
+                                    hbox:
+                                        spacing int(9 * _scale)
+                                        text "\u25cf" size int(13 * _scale) color ("#a81df2" if _mode_name == "LAB" else "#08f2f3") yalign 0.5 substitute False
+                                        text ("MODE  " + _mode_name) size _fs_small color "#f5f5f4" bold True yalign 0.5 substitute False
+                                textbutton "Close" style "modlab_ghost" text_size _fs_small text_color "#b7b0c6" text_bold True yminimum _btn_h yalign 0.5 action Function(modlab._ui, "close_panel")
 
                     if _s["tab"] == "vars":
                         $ _entries = modlab.safe_visible_entries(_s["search"], _s["group"])
@@ -4955,26 +7235,32 @@ screen modlab_overlay():
                                 for _g in modlab.GROUPS[:4]:
                                     textbutton modlab.escape_text(_g):
                                         style "modlab_chip"
+                                        background modlab.canvas_bg("chip", "#6b05e5" if _s["group"] == _g else "#1c1929")
+                                        hover_background modlab.canvas_bg("chip", "#6b05e5" if _s["group"] == _g else "#332a4d")
+                                        selected_background modlab.canvas_bg("chip", "#6b05e5")
                                         xsize int((_cw - 18) / 4)
                                         text_xalign 0.5
                                         text_size _fs_small
-                                        text_color ("#f5f5f4" if _s["group"] == _g else "#a8a9ad")
+                                        text_color ("#ffffff" if _s["group"] == _g else "#b7b0c6")
                                         text_bold (_s["group"] == _g)
                                         selected (_s["group"] == _g)
-                                        yminimum int(44 * _scale)
+                                        yminimum int(52 * _scale)
                                         action Function(modlab._ui, "set_group", _g)
                             hbox:
                                 spacing 6
                                 for _g in modlab.GROUPS[4:]:
                                     textbutton modlab.escape_text(_g):
                                         style "modlab_chip"
+                                        background modlab.canvas_bg("chip", "#6b05e5" if _s["group"] == _g else "#1c1929")
+                                        hover_background modlab.canvas_bg("chip", "#6b05e5" if _s["group"] == _g else "#332a4d")
+                                        selected_background modlab.canvas_bg("chip", "#6b05e5")
                                         xsize int((_cw - 18) / 4)
                                         text_xalign 0.5
                                         text_size _fs_small
-                                        text_color ("#f5f5f4" if _s["group"] == _g else "#a8a9ad")
+                                        text_color ("#ffffff" if _s["group"] == _g else "#b7b0c6")
                                         text_bold (_s["group"] == _g)
                                         selected (_s["group"] == _g)
-                                        yminimum int(44 * _scale)
+                                        yminimum int(52 * _scale)
                                         action Function(modlab._ui, "set_group", _g)
                         else:
                             hbox:
@@ -4982,20 +7268,44 @@ screen modlab_overlay():
                                 for _g in modlab.GROUPS:
                                     textbutton modlab.escape_text(_g):
                                         style "modlab_chip"
+                                        background modlab.canvas_bg("chip", "#6b05e5" if _s["group"] == _g else "#1c1929")
+                                        hover_background modlab.canvas_bg("chip", "#6b05e5" if _s["group"] == _g else "#332a4d")
+                                        selected_background modlab.canvas_bg("chip", "#6b05e5")
                                         xsize int((_cw - 42) / 8)
                                         text_xalign 0.5
                                         text_size _fs_small
-                                        text_color ("#f5f5f4" if _s["group"] == _g else "#a8a9ad")
+                                        text_color ("#ffffff" if _s["group"] == _g else "#b7b0c6")
                                         text_bold (_s["group"] == _g)
                                         selected (_s["group"] == _g)
-                                        yminimum int(44 * _scale)
+                                        yminimum int(52 * _scale)
                                         action Function(modlab._ui, "set_group", _g)
                         hbox:
                             spacing 8
-                            text (str(len(_entries)) + " variables - mode " + str(_settings.get("mode"))) size _fs_small color "#92949a" substitute False xsize int(_cw * (0.28 if _narrow else 0.30)) yalign 0.5
-                            text ("Step:" if _narrow else "Tap +/-. Step:") size _fs_small color "#92949a" yalign 0.5 substitute False
+                            text (str(len(_entries)) + (" vars" if _narrow else " variables")) size _fs_small color "#a49db5" substitute False xsize int(_cw * (0.20 if _narrow else 0.18)) yalign 0.5
+                            text ("Step:" if _narrow else "Step multiplier:") size _fs_small color "#a49db5" yalign 0.5 substitute False
                             for _scale_step in (1, 10, 100, 1000):
-                                textbutton ("x" + str(_scale_step)) text_size _fs_small xsize int((54 if _narrow else 64) * _scale) text_xalign 0.5 yminimum int(44 * _scale) selected (modlab._state.step_scale == _scale_step) action Function(modlab._ui, "set_step_scale", _scale_step)
+                                textbutton modlab.escape_text("x" + str(_scale_step)):
+                                    style ("modlab_primary" if modlab._state.step_scale == _scale_step else "modlab_chip")
+                                    background (modlab.canvas_bg("button", "#08f2f3", 16) if modlab._state.step_scale == _scale_step else modlab.canvas_bg("chip", "#1c1929"))
+                                    hover_background (modlab.canvas_bg("button", "#2afafc", 16) if modlab._state.step_scale == _scale_step else modlab.canvas_bg("chip", "#332a4d"))
+                                    selected_background modlab.canvas_bg("button", "#08f2f3", 16)
+                                    text_size _fs_small
+                                    text_color ("#100f16" if modlab._state.step_scale == _scale_step else "#f5f5f4")
+                                    text_bold True
+                                    xsize int((56 if _narrow else 76) * _scale)
+                                    text_xalign 0.5
+                                    yminimum int(52 * _scale)
+                                    selected (modlab._state.step_scale == _scale_step)
+                                    action Function(modlab._ui, "set_step_scale", _scale_step)
+                            null width max(8, _cw - int((610 if _narrow else 900) * _scale))
+                            textbutton modlab.escape_text("Undo" if _narrow else "Undo last edit"):
+                                style "modlab_ghost"
+                                text_size _fs_small
+                                text_color "#08f2f3"
+                                text_bold True
+                                yminimum int(52 * _scale)
+                                sensitive bool(modlab.get_history())
+                                action Function(modlab._ui, "undo")
                         if _s["editing"]:
                             hbox:
                                 spacing 10
@@ -5019,6 +7329,8 @@ screen modlab_overlay():
                                     spacing 12
                                     for _ei, _e in enumerate(_entries[:100]):
                                         $ _dsize = _fs_value if _e["type"] in ("int", "float", "bool", "str") else _fs_small
+                                        $ _act_w = (int(104 * _scale) if _e.get("expandable") else 0) + (int((250 if _narrow else 390) * _scale) if _e["type"] in ("int", "float") else int(190 * _scale))
+                                        $ _act_spacer = max(0, int(_pw * (0.34 if _narrow else 0.33)) - _act_w)
                                         fixed:
                                             fit_first True
                                             xfill True
@@ -5038,23 +7350,28 @@ screen modlab_overlay():
                                                                 spacing 4
                                                                 hbox:
                                                                     spacing 14
-                                                                    text modlab.escape_text(_e["path"]) size _fs color "#f5f5f4" xsize int(_pw * (0.20 if _narrow else 0.27)) yalign 0.5
                                                                     frame:
-                                                                        background modlab.canvas_bg("value", "#1c2620" if _e["type"] in ("int", "float", "bool", "str") else "#222327")
+                                                                        background "#00000000"
+                                                                        padding (0, 0)
+                                                                        xsize int(_pw * (0.15 if _narrow else 0.20))
+                                                                        text modlab.escape_text(_e["path"]) size (_fs_small if _narrow else _fs) color "#f5f5f4" yalign 0.5
+                                                                    frame:
+                                                                        background modlab.canvas_bg("value", "#251d3a" if _e["type"] in ("int", "float", "bool", "str") else "#211b30")
                                                                         padding (12, 7)
-                                                                        xsize int(_pw * (0.135 if _narrow else 0.145))
+                                                                        xsize int(_pw * (0.11 if _narrow else 0.12))
                                                                         text _e.get("display", "") size _dsize color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
                                                                     if not _narrow:
                                                                         frame:
                                                                             background "#00000000"
                                                                             padding (4, 6)
-                                                                            xsize int(_pw * 0.15)
-                                                                            text modlab.escape_text(_e["group"]) size _fs_small color "#92949a" xfill True text_align 0.0
-                                                                    null width (0 if _narrow else int(_pw * 0.04))
+                                                                            xsize int(_pw * 0.12)
+                                                                            text modlab.escape_text(_e["group"]) size _fs_small color "#a49db5" xfill True text_align 0.0
+                                                                    null width _act_spacer
                                                                     if _e.get("expandable"):
                                                                         button:
                                                                             style "modlab_button"
-                                                                            xpadding 8
+                                                                            xysize (int((104 if _narrow else 128) * _scale), _btn_h)
+                                                                            xpadding 4
                                                                             action Function(modlab._ui, "toggle_expand", _e["path"])
                                                                             hbox:
                                                                                 spacing 5
@@ -5065,54 +7382,56 @@ screen modlab_overlay():
                                                                         if not _narrow:
                                                                             textbutton "-10":
                                                                                 style "modlab_button"
-                                                                                xysize (int(58 * _scale), _btn_h)
+                                                                                xysize (int((48 if _narrow else 58) * _scale), _btn_h)
                                                                                 text_size _fs_small
                                                                                 text_xalign 0.5
                                                                                 action Function(modlab._ui, "add", _e["path"], -10 * modlab._state.step_scale)
                                                                         textbutton "-1":
                                                                             style "modlab_button"
-                                                                            xysize (int(58 * _scale), _btn_h)
+                                                                            xysize (int((48 if _narrow else 58) * _scale), _btn_h)
                                                                             text_size _fs_small
                                                                             text_xalign 0.5
                                                                             action Function(modlab._ui, "add", _e["path"], -1 * modlab._state.step_scale)
-                                                                        text "|" size _fs_small color "#2b2c30" yalign 0.5
+                                                                        text "|" size _fs_small color "#3b3152" yalign 0.5
                                                                         textbutton "+1":
                                                                             style "modlab_button"
-                                                                            xysize (int(58 * _scale), _btn_h)
+                                                                            xysize (int((48 if _narrow else 58) * _scale), _btn_h)
                                                                             text_size _fs_small
                                                                             text_xalign 0.5
                                                                             action Function(modlab._ui, "add", _e["path"], 1 * modlab._state.step_scale)
                                                                         if not _narrow:
                                                                             textbutton "+10":
                                                                                 style "modlab_button"
-                                                                                xysize (int(58 * _scale), _btn_h)
+                                                                                xysize (int((48 if _narrow else 58) * _scale), _btn_h)
                                                                                 text_size _fs_small
                                                                                 text_xalign 0.5
                                                                                 action Function(modlab._ui, "add", _e["path"], 10 * modlab._state.step_scale)
                                                                         button:
                                                                             style "modlab_button"
-                                                                            xpadding 8
+                                                                            xysize (int((72 if _narrow else 84) * _scale), _btn_h)
+                                                                            xpadding 4
                                                                             action Function(modlab._ui, "begin_edit", _e["path"])
                                                                             hbox:
                                                                                 spacing 5
                                                                                 if modlab._state.canvas_ok:
-                                                                                    add modlab.icon("edit", "#a8a9ad") xysize (_icon, _icon) yalign 0.5
-                                                                                text "edit" size _fs_small color "#a8a9ad" yalign 0.5
+                                                                                    add modlab.icon("edit", "#b7b0c6") xysize (_icon, _icon) yalign 0.5
+                                                                                text "edit" size _fs_small color "#b7b0c6" yalign 0.5
                                                                     elif _e["type"] == "bool":
-                                                                        textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _e["path"])
+                                                                        textbutton "toggle" style "modlab_button" xysize (int(104 * _scale), _btn_h) text_size _fs_small text_xalign 0.5 action Function(modlab._ui, "toggle", _e["path"])
                                                                     elif _e["type"] == "str":
-                                                                        textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_edit", _e["path"])
+                                                                        textbutton "edit" style "modlab_button" xysize (int((72 if _narrow else 84) * _scale), _btn_h) xpadding 4 text_size _fs_small text_color "#b7b0c6" text_xalign 0.5 action Function(modlab._ui, "begin_edit", _e["path"])
                                                                     elif not _e.get("expandable"):
-                                                                        text "read-only" size _fs_small color "#92949a"
+                                                                        text "read-only" size _fs_small color "#a49db5"
                                                                     button:
                                                                         style "modlab_button"
-                                                                        xpadding 8
+                                                                        xysize (int((72 if _narrow else 84) * _scale), _btn_h)
+                                                                        xpadding 4
                                                                         action Function(modlab._ui, "toggle_watch", _e["path"])
                                                                         hbox:
                                                                             spacing 5
                                                                             if modlab._state.canvas_ok:
-                                                                                add modlab.icon("pin", "#a8a9ad" if _e["path"] in _watch_paths else "#a8a9ad") xysize (_icon, _icon) yalign 0.5
-                                                                            text ("unpin" if _e["path"] in _watch_paths else "pin") size _fs_small color "#a8a9ad" yalign 0.5
+                                                                                add modlab.icon("pin", "#b7b0c6" if _e["path"] in _watch_paths else "#b7b0c6") xysize (_icon, _icon) yalign 0.5
+                                                                            text ("unpin" if _e["path"] in _watch_paths else "pin") size _fs_small color "#b7b0c6" yalign 0.5
                                                                 if _e.get("expandable"):
                                                                     for _n in modlab.safe_nested_rows(_e["path"]):
                                                                         $ _nsize = _fs_value if _n["type"] in ("int", "float", "bool", "str") else _fs_small
@@ -5120,44 +7439,44 @@ screen modlab_overlay():
                                                                             spacing 10
                                                                             text modlab.escape_text("    " * _n["depth"] + _n["label"]) size _fs color "#e8e8e6" xsize int(_pw * (0.20 if _narrow else 0.27)) yalign 0.5 substitute False
                                                                             frame:
-                                                                                background modlab.canvas_bg("value", "#1c2620" if _n["type"] in ("int", "float", "bool", "str") else "#222327")
+                                                                                background modlab.canvas_bg("value", "#251d3a" if _n["type"] in ("int", "float", "bool", "str") else "#211b30")
                                                                                 padding (12, 7)
-                                                                                xsize int(_pw * (0.135 if _narrow else 0.145))
+                                                                                xsize int(_pw * (0.11 if _narrow else 0.12))
                                                                                 text _n["display"] size _nsize color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
                                                                             if _n.get("note"):
-                                                                                text _n["note"] size _fs_small color "#92949a" substitute False
+                                                                                text _n["note"] size _fs_small color "#a49db5" substitute False
                                                                             if _n.get("expandable"):
                                                                                 textbutton ("collapse" if _n.get("expanded") else "expand") text_size _fs_small action Function(modlab._ui, "toggle_expand", _n["npath"])
                                                                             if _n.get("editable") and _n["type"] in ("int", "float"):
                                                                                 textbutton "-1":
                                                                                     style "modlab_button"
-                                                                                    xysize (int(58 * _scale), _btn_h)
+                                                                                    xysize (int((48 if _narrow else 58) * _scale), _btn_h)
                                                                                     text_size _fs_small
                                                                                     text_xalign 0.5
                                                                                     action Function(modlab._ui, "add", _n["npath"], -1 * modlab._state.step_scale)
-                                                                                text "|" size _fs_small color "#2b2c30" yalign 0.5
+                                                                                text "|" size _fs_small color "#3b3152" yalign 0.5
                                                                                 textbutton "+1":
                                                                                     style "modlab_button"
-                                                                                    xysize (int(58 * _scale), _btn_h)
+                                                                                    xysize (int((48 if _narrow else 58) * _scale), _btn_h)
                                                                                     text_size _fs_small
                                                                                     text_xalign 0.5
                                                                                     action Function(modlab._ui, "add", _n["npath"], 1 * modlab._state.step_scale)
                                                                                 if not _narrow:
                                                                                     textbutton "+10":
                                                                                         style "modlab_button"
-                                                                                        xysize (int(58 * _scale), _btn_h)
+                                                                                        xysize (int((48 if _narrow else 58) * _scale), _btn_h)
                                                                                         text_size _fs_small
                                                                                         text_xalign 0.5
                                                                                         action Function(modlab._ui, "add", _n["npath"], 10 * modlab._state.step_scale)
-                                                                                textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_edit", _n["npath"])
+                                                                                textbutton "edit" text_size _fs_small text_color "#b7b0c6" action Function(modlab._ui, "begin_edit", _n["npath"])
                                                                             elif _n.get("editable") and _n["type"] == "bool":
                                                                                 textbutton "toggle" text_size _fs_small action Function(modlab._ui, "toggle", _n["npath"])
                                                                             elif _n.get("editable") and _n["type"] == "str":
-                                                                                textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_edit", _n["npath"])
-                            vbar value YScrollValue("modlab_vars")
+                                                                                textbutton "edit" text_size _fs_small text_color "#b7b0c6" action Function(modlab._ui, "begin_edit", _n["npath"])
+                            vbar style "modlab_vbar" value YScrollValue("modlab_vars")
 
                     elif _s["tab"] == "watch":
-                        text "Pinned variables show in the corner of the screen during the game." size _fs_small color "#92949a"
+                        text "Pinned variables show in the corner of the screen during the game." size _fs_small color "#a49db5"
                         side "c r":
                             xsize _cw
                             ysize _list_h
@@ -5188,18 +7507,18 @@ screen modlab_overlay():
                                                                 spacing 12
                                                                 text modlab.escape_text(_w["path"]) size _fs color "#f5f5f4" xsize int(_pw * 0.34) yalign 0.5
                                                                 frame:
-                                                                    background "#1c2620"
+                                                                    background modlab.canvas_bg("value", "#251d3a")
                                                                     padding (12, 7)
                                                                     xsize int(_pw * 0.22)
                                                                     text _w["display"] size _fs_value color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
                                                                 textbutton "remove" text_size _fs_small action Function(modlab._ui, "toggle_watch", _w["path"])
                                     if not modlab.safe_watch_paths():
-                                        text "Nothing pinned yet. Use the pin button in the Variables tab." size _fs color "#92949a"
-                            vbar value YScrollValue("modlab_watch")
+                                        text "Nothing pinned yet. Use the pin button in the Variables tab." size _fs color "#a49db5"
+                            vbar style "modlab_vbar" value YScrollValue("modlab_watch")
 
                     elif _s["tab"] == "labels":
                         $ _labels = modlab.safe_visible_labels(_s["search"])
-                        text (str(len(_labels)) + " labels - current: " + str(modlab.get_current_label()) + " - jumping backs up first") size _fs_small color "#92949a" substitute False
+                        text (str(len(_labels)) + " labels - current: " + str(modlab.get_current_label()) + " - jumping backs up first") size _fs_small color "#a49db5" substitute False
                         side "c r":
                             xsize _cw
                             ysize _list_h
@@ -5211,64 +7530,68 @@ screen modlab_overlay():
                                 vbox:
                                     spacing 6
                                     for _l in _labels:
-                                        hbox:
-                                            spacing 12
-                                            frame:
-                                                background "#00000000"
-                                                padding (0, 6)
-                                                xsize int(_cw * 0.62)
-                                                text modlab.escape_text(_l) size _fs color "#f5f5f4"
-                                            textbutton "jump" text_size _fs_small action Function(modlab._ui, "ask_jump", _l)
-                            vbar value YScrollValue("modlab_labels")
+                                        frame:
+                                            xfill True
+                                            background modlab.canvas_bg("card")
+                                            padding (int(24 * _scale), int(6 * _scale), int(14 * _scale), int(6 * _scale))
+                                            hbox:
+                                                spacing 12
+                                                frame:
+                                                    background "#00000000"
+                                                    padding (0, 6)
+                                                    xsize int(_cw * 0.78)
+                                                    text modlab.escape_text(_l) size _fs color "#f5f5f4" yalign 0.5
+                                                textbutton "jump" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "ask_jump", _l)
+                            vbar style "modlab_vbar" value YScrollValue("modlab_labels")
 
                     elif _s["tab"] == "gallery":
                         $ _gal = modlab.safe_gallery_ui(_s["search"])
                         $ _gplan = _gal["plan"]
                         $ _gal_banner = bool(modlab._state.gallery_replay_banner)
                         $ _gal_details = bool(getattr(modlab._state, "gallery_details", False))
-                        $ _gal_list_h = max(160, _ph - int((515 if _narrow else 400) * _scale) - (int(54 * _scale) if _gal_banner else 0) - (int(58 * _scale) if _gal_details else 0))
+                        $ _gal_list_h = max(160, _ph - int((460 if _narrow else 320) * _scale) - (int(54 * _scale) if _gal_banner else 0) - (int(58 * _scale) if _gal_details else 0))
                         if _gal_banner:
                             frame:
                                 xfill True
-                                background "#1c2620"
+                                background modlab.canvas_bg("card", "#2a243d")
                                 padding (12, 5)
                                 hbox:
                                     spacing 10
                                     text modlab.escape_text(modlab._state.gallery_replay_banner) size _fs_small color "#f5f5f4" bold True xsize int(_cw * 0.62) yalign 0.5
-                                    textbutton "Watch again" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "replay_again")
-                                    textbutton "OK" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "dismiss_replay_banner")
+                                    textbutton "Watch again" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "replay_again")
+                                    textbutton "OK" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "dismiss_replay_banner")
                         hbox:
                             spacing 8
                             text (_gal["status"] + " " + str(_gal["total"]) + " " + _gal["subtab"] + " - page " + str(_gal["page"] + 1) + "/" + str(_gal["pages"])) size _fs_small color "#f5f5f4" substitute False xsize int(_cw * (0.78 if _narrow else 0.84)) yalign 0.5
-                            textbutton "?" text_size _fs_small yminimum int(44 * _scale) xsize int(52 * _scale) text_xalign 0.5 selected _gal_details action Function(modlab._ui, "gallery_toggle_details")
+                            textbutton "?" text_size _fs_small yminimum int(52 * _scale) xsize int(52 * _scale) text_xalign 0.5 selected _gal_details action Function(modlab._ui, "gallery_toggle_details")
                         if _gal_details:
-                            text ("Plan: " + str(_gplan.get("will_change", 0)) + " change(s), " + str(_gplan.get("already", 0)) + " already unlocked, " + str(_gplan.get("skipped_paid", 0)) + " paid skipped, " + str(_gplan.get("skipped_unknown", 0)) + " unknown skipped. Evidence: " + ("; ".join(_gplan.get("evidence", [])[:3]) if _gplan.get("evidence") else "none") + ". Paid/deluxe entries are excluded.") size _fs_small color "#a8a9ad" substitute False
+                            text ("Plan: " + str(_gplan.get("will_change", 0)) + " change(s), " + str(_gplan.get("already", 0)) + " already unlocked, " + str(_gplan.get("skipped_paid", 0)) + " paid skipped, " + str(_gplan.get("skipped_unknown", 0)) + " unknown skipped. Evidence: " + ("; ".join(_gplan.get("evidence", [])[:3]) if _gplan.get("evidence") else "none") + ". Paid/deluxe entries are excluded.") size _fs_small color "#b7b0c6" substitute False
                             if modlab._state.gallery_last_replay:
-                                text ("Last replay: " + str(modlab._state.gallery_last_replay.get("label")) + " - " + str(modlab._state.gallery_last_replay.get("reason")) + (" - missing " + ", ".join(modlab._state.gallery_last_replay.get("missing", [])[:4]) if modlab._state.gallery_last_replay.get("missing") else "") + (" - said " + str(modlab._state.gallery_last_replay.get("said", 0)))) size _fs_small color "#a8a9ad" substitute False
+                                text ("Last replay: " + str(modlab._state.gallery_last_replay.get("label")) + " - " + str(modlab._state.gallery_last_replay.get("reason")) + (" - missing " + ", ".join(modlab._state.gallery_last_replay.get("missing", [])[:4]) if modlab._state.gallery_last_replay.get("missing") else "") + (" - said " + str(modlab._state.gallery_last_replay.get("said", 0)))) size _fs_small color "#b7b0c6" substitute False
                         if _narrow:
                             hbox:
                                 spacing 8
                                 if _gplan.get("reason_code") == "gallery_detected_unlockable" and _gplan.get("will_change"):
-                                    textbutton "Unlock game gallery" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "ask_gallery_unlock")
+                                    textbutton "Unlock game gallery" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "ask_gallery_unlock")
                                 if _gal["has_snapshot"]:
-                                    textbutton "Restore gallery" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "ask_gallery_restore")
-                                textbutton "Rescan" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_rescan")
+                                    textbutton "Restore gallery" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "ask_gallery_restore")
+                                textbutton "Rescan" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_rescan")
                             hbox:
                                 spacing 8
-                                textbutton "Scenes / Images" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_set_subtab", "images" if _gal["subtab"] == "scenes" else "scenes")
-                                textbutton modlab.escape_text("Filter: " + _gal["filter"]) text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_cycle_filter")
-                                textbutton modlab.escape_text(modlab.yes_no_label("Spoiler: ", _gal["spoiler"])) text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "toggle_setting", "gallery_spoiler")
+                                textbutton "Scenes / Images" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_set_subtab", "images" if _gal["subtab"] == "scenes" else "scenes")
+                                textbutton modlab.escape_text("Filter: " + _gal["filter"]) text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_cycle_filter")
+                                textbutton modlab.escape_text(modlab.yes_no_label("Spoiler: ", _gal["spoiler"])) text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "toggle_setting", "gallery_spoiler")
                         else:
                             hbox:
                                 spacing 8
                                 if _gplan.get("reason_code") == "gallery_detected_unlockable" and _gplan.get("will_change"):
-                                    textbutton "Unlock game gallery" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "ask_gallery_unlock")
+                                    textbutton "Unlock game gallery" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "ask_gallery_unlock")
                                 if _gal["has_snapshot"]:
-                                    textbutton "Restore previous gallery state" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "ask_gallery_restore")
-                                textbutton "Rescan" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_rescan")
-                                textbutton "Scenes / Images" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_set_subtab", "images" if _gal["subtab"] == "scenes" else "scenes")
-                                textbutton modlab.escape_text("Filter: " + _gal["filter"]) text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_cycle_filter")
-                                textbutton modlab.escape_text(modlab.yes_no_label("Spoiler guard: ", _gal["spoiler"])) text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "toggle_setting", "gallery_spoiler")
+                                    textbutton "Restore previous gallery state" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "ask_gallery_restore")
+                                textbutton "Rescan" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_rescan")
+                                textbutton "Scenes / Images" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_set_subtab", "images" if _gal["subtab"] == "scenes" else "scenes")
+                                textbutton modlab.escape_text("Filter: " + _gal["filter"]) text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_cycle_filter")
+                                textbutton modlab.escape_text(modlab.yes_no_label("Spoiler guard: ", _gal["spoiler"])) text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "toggle_setting", "gallery_spoiler")
                         side "c r":
                             xsize _cw
                             ysize _gal_list_h
@@ -5280,37 +7603,62 @@ screen modlab_overlay():
                                 vbox:
                                     spacing 6
                                     for _grow in _gal["rows"]:
-                                        hbox:
-                                            spacing 12
-                                            yminimum int(44 * _scale)
-                                            if _gal["subtab"] == "images":
-                                                if _gal["spoiler"] and not _grow["seen"] and not _grow["revealed"]:
+                                        frame:
+                                            xfill True
+                                            background modlab.canvas_bg("card")
+                                            padding (int(24 * _scale), int(8 * _scale), int(14 * _scale), int(8 * _scale))
+                                            hbox:
+                                                spacing 12
+                                                yminimum int(52 * _scale)
+                                                if _gal["subtab"] == "images":
+                                                    if _gal["spoiler"] and not _grow["seen"] and not _grow["revealed"]:
+                                                        frame:
+                                                            background modlab.canvas_bg("value", "#0d0b14")
+                                                            xysize (int(120 * _scale), int(68 * _scale))
+                                                            text "SPOILER" size _fs_small color "#b7b0c6" align (0.5, 0.5)
+                                                        textbutton "reveal" style "modlab_primary" text_size _fs_small text_color "#100f16" text_bold True xsize int(130 * _scale) text_xalign 0.5 yminimum int(52 * _scale) action Function(modlab._ui, "gallery_reveal", _grow["name"])
+                                                    else:
+                                                        add _grow["name"] xysize (int(120 * _scale), int(68 * _scale)) fit "contain"
+                                                        null width int(142 * _scale)
                                                     frame:
-                                                        background "#000000"
-                                                        xysize (int(120 * _scale), int(68 * _scale))
-                                                        text "SPOILER" size _fs_small color "#a8a9ad" align (0.5, 0.5)
-                                                    textbutton "reveal" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_reveal", _grow["name"])
+                                                        background "#00000000"
+                                                        padding (0, 0)
+                                                        xsize int(_cw * 0.30)
+                                                        text modlab.escape_text(_grow["name"]) size _fs color "#f5f5f4" yalign 0.5
+                                                    frame:
+                                                        background (modlab.canvas_bg("value", "#251d3a") if _grow["seen"] else "#00000000")
+                                                        padding (10, 6)
+                                                        xsize int((108 if _narrow else 150) * _scale)
+                                                        text ("seen" if _grow["seen"] else "not seen") size _fs_small color "#f5f5f4" bold True xfill True text_align 0.5 substitute False
                                                 else:
-                                                    add _grow["name"] xysize (int(120 * _scale), int(68 * _scale)) fit "contain"
-                                                text modlab.escape_text(_grow["name"]) size _fs color "#f5f5f4" xsize int(_cw * 0.42) yalign 0.5
-                                                text ("seen" if _grow["seen"] else "not seen") size _fs_small color "#92949a" yalign 0.5 substitute False
-                                            else:
-                                                text modlab.escape_text(_grow["label"]) size (_fs_small if _narrow else _fs) color "#f5f5f4" xsize int(_cw * (0.34 if _narrow else 0.42)) yalign 0.5
-                                                text modlab.escape_text(_grow["group"] + (" x" + str(_grow["variants"]) if _grow["variants"] > 1 else "")) size _fs_small color "#92949a" xsize int(_cw * (0.20 if _narrow else 0.22)) yalign 0.5
-                                                text ("seen" if _grow["seen"] else "not seen") size _fs_small color "#92949a" yalign 0.5 substitute False
-                                                textbutton "replay" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "ask_gallery_replay", _grow["label"])
+                                                    frame:
+                                                        background "#00000000"
+                                                        padding (0, 0)
+                                                        xsize int(_cw * (0.23 if _narrow else 0.42))
+                                                        text modlab.escape_text(_grow["label"]) size (_fs_small if _narrow else _fs) color "#f5f5f4" yalign 0.5
+                                                    frame:
+                                                        background (modlab.canvas_bg("value", "#251d3a") if _grow["seen"] else "#00000000")
+                                                        padding (10, 6)
+                                                        xsize int((108 if _narrow else 150) * _scale)
+                                                        text ("seen" if _grow["seen"] else "not seen") size _fs_small color "#f5f5f4" bold True xfill True text_align 0.5 substitute False
+                                                    frame:
+                                                        background "#00000000"
+                                                        padding (0, 0)
+                                                        xsize int(_cw * (0.10 if _narrow else 0.20))
+                                                        text modlab.escape_text(_grow["group"] + (" x" + str(_grow["variants"]) if _grow["variants"] > 1 else "")) size _fs_small color "#a49db5" yalign 0.5
+                                                    textbutton "replay" style "modlab_primary" text_size _fs_small text_color "#100f16" text_bold True xsize int((108 if _narrow else 150) * _scale) text_xalign 0.5 yminimum int(52 * _scale) action Function(modlab._ui, "ask_gallery_replay", _grow["label"])
                                     if not _gal["rows"]:
-                                        text "No gallery scenes or images match this search/filter." size _fs color "#92949a"
-                            vbar value YScrollValue("modlab_gallery")
+                                        text "No gallery scenes or images match this search/filter." size _fs color "#a49db5"
+                            vbar style "modlab_vbar" value YScrollValue("modlab_gallery")
                         hbox:
                             spacing 14
-                            textbutton "Previous" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_page", -1)
-                            text ("Page " + str(_gal["page"] + 1) + "/" + str(_gal["pages"])) size _fs_small color "#92949a" yalign 0.5 substitute False
-                            textbutton "Next" text_size _fs_small yminimum int(44 * _scale) action Function(modlab._ui, "gallery_page", 1)
+                            textbutton "Previous" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_page", -1)
+                            text ("Page " + str(_gal["page"] + 1) + "/" + str(_gal["pages"])) size _fs_small color "#a49db5" yalign 0.5 substitute False
+                            textbutton "Next" text_size _fs_small yminimum int(52 * _scale) action Function(modlab._ui, "gallery_page", 1)
 
                     elif _s["tab"] == "history":
                         $ _lines = modlab.history_lines()
-                        text (str(len(_lines)) + " edits recorded (kept between sessions)") size _fs_small color "#92949a" substitute False
+                        text (str(len(_lines)) + " edits recorded (kept between sessions)") size _fs_small color "#a49db5" substitute False
                         side "c r":
                             xsize _cw
                             ysize _list_h
@@ -5322,10 +7670,14 @@ screen modlab_overlay():
                                 vbox:
                                     spacing 6
                                     for _line in _lines:
-                                        text _line size _fs color "#f5f5f4" substitute False
+                                        frame:
+                                            xfill True
+                                            background modlab.canvas_bg("card")
+                                            padding (int(24 * _scale), int(10 * _scale), int(14 * _scale), int(10 * _scale))
+                                            text _line size _fs color "#f5f5f4" substitute False
                                     if not _lines:
-                                        text "No edits yet." size _fs color "#92949a"
-                            vbar value YScrollValue("modlab_history")
+                                        text "No edits yet." size _fs color "#a49db5"
+                            vbar style "modlab_vbar" value YScrollValue("modlab_history")
                         hbox:
                             spacing 14
                             textbutton "Undo last" text_size _fs action Function(modlab._ui, "undo")
@@ -5335,7 +7687,7 @@ screen modlab_overlay():
                         if _settings.get("mode") != "lab":
                             text "Persistent editing is Lab mode only. Switch mode in Config." size _fs color "#f5f5f4"
                         else:
-                            text "WARNING: persistent data affects ALL saves and never rolls back. Primitives only; internal fields are hidden." size _fs_small color "#a8a9ad" substitute False
+                            text "WARNING: persistent data affects ALL saves and never rolls back. Primitives only; internal fields are hidden." size _fs_small color "#b7b0c6" substitute False
                             if _s["editing"]:
                                 hbox:
                                     spacing 10
@@ -5378,25 +7730,25 @@ screen modlab_overlay():
                                                                     spacing 10
                                                                     text modlab.escape_text(_p["name"]) size _fs color "#f5f5f4" xsize int(_pw * (0.20 if _narrow else 0.27)) yalign 0.5
                                                                     frame:
-                                                                        background modlab.canvas_bg("value", "#1c2620" if _p["type"] in ("int", "float", "bool", "str") else "#222327")
+                                                                        background modlab.canvas_bg("value", "#251d3a" if _p["type"] in ("int", "float", "bool", "str") else "#211b30")
                                                                         padding (12, 7)
-                                                                        xsize int(_pw * (0.135 if _narrow else 0.145))
+                                                                        xsize int(_pw * (0.11 if _narrow else 0.12))
                                                                         text _p["display"] size _psize color "#f5f5f4" bold True xfill True xalign 0.5 text_align 0.5 substitute False
                                                                     if _p["editable"] and _p["type"] in ("int", "float"):
                                                                         textbutton "-1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], -1)
-                                                                        text "|" size _fs_small color "#2b2c30" yalign 0.5
+                                                                        text "|" size _fs_small color "#3b3152" yalign 0.5
                                                                         textbutton "+1" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 1)
                                                                         textbutton "+10" text_size _fs_small action Function(modlab._ui, "ask_persistent_add", _p["name"], 10)
-                                                                        textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                                                        textbutton "edit" text_size _fs_small text_color "#b7b0c6" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
                                                                     elif _p["editable"] and _p["type"] == "bool":
                                                                         textbutton "toggle" text_size _fs_small action Function(modlab._ui, "ask_persistent_toggle", _p["name"])
                                                                     elif _p["editable"] and _p["type"] == "str":
-                                                                        textbutton "edit" text_size _fs_small text_color "#a8a9ad" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
+                                                                        textbutton "edit" text_size _fs_small text_color "#b7b0c6" action Function(modlab._ui, "begin_persistent_edit", _p["name"])
                                                                     else:
-                                                                        text "read-only" size _fs_small color "#92949a"
+                                                                        text "read-only" size _fs_small color "#a49db5"
                                         if not modlab.safe_persistent_entries(_s["search"]):
-                                            text "No persistent variables found." size _fs color "#92949a"
-                                vbar value YScrollValue("modlab_persistent")
+                                            text "No persistent variables found." size _fs color "#a49db5"
+                                vbar style "modlab_vbar" value YScrollValue("modlab_persistent")
 
                     elif _s["tab"] == "config":
                         side "c r":
@@ -5404,41 +7756,194 @@ screen modlab_overlay():
                                 yadjustment modlab.scroll_adjustment("config")
                                 mousewheel True
                                 draggable True
-                                ysize _list_h + int(64 * _scale)
+                                ysize _list_h
                                 xsize _cw - int(44 * _scale)
                                 vbox:
                                     spacing int(8 * _scale)
-                                    textbutton modlab.escape_text(modlab.yes_no_label("Show MODLAB button: ", _settings.get("show_button"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "show_button")
-                                    text "Button hidden? Tap the top-left corner (where the button was) or press Alt+M to reopen ModLab." size _fs_small color "#92949a"
-                                    textbutton modlab.escape_text(modlab.yes_no_label("Watch in screen corner: ", _settings.get("show_watch"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "show_watch")
-                                    textbutton modlab.escape_text(modlab.yes_no_label("Auto-backup before first edit: ", _settings.get("auto_backup"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "auto_backup")
-                                    textbutton modlab.escape_text(modlab.yes_no_label("Walkthrough annotations: ", _settings.get("walkthrough"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "walkthrough")
-                                    textbutton modlab.escape_text(modlab.wt_mode_label()) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "set_setting", "walkthrough_mode", "corner" if _settings.get("walkthrough_mode") == "inline" else "inline")
-                                    textbutton modlab.escape_text(modlab.yes_no_label("Gallery spoiler guard: ", _settings.get("gallery_spoiler"))) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "toggle_setting", "gallery_spoiler")
-                                    textbutton modlab.escape_text(modlab.mode_label()) xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "set_setting", "mode", "player" if _settings.get("mode") == "lab" else "lab")
-                                    textbutton "Back up save now" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "make_backup")
-                                    textbutton "Export diagnostic (JSON)" xfill True text_xalign 0.0 yminimum int(_btn_h * 0.88) text_size _fs action Function(modlab._ui, "export_diagnostic")
-                                    text "No network, no embedded fonts. Settings and history live in the game save folder (modlab.json)." size _fs_small color "#92949a"
-                                    text "About" size _fs color "#f5f5f4" bold True
-                                    text ("ModLab Universal v" + modlab.VERSION + " by " + modlab.ORIGINAL_AUTHOR) size _fs_small color "#a8a9ad" substitute False
-                                    text ("Original project: " + modlab.ORIGINAL_REPOSITORY) size _fs_small color "#92949a" substitute False
-                                    text (modlab.LICENSE_NAME + " - modify and redistribute with credit to the original ModLab Universal project, attribution and NOTICE retained, changes marked.") size _fs_small color "#92949a" substitute False
-                                    text "Built for the Ren'Py Visual Novel Engine by Tom Rothamel and contributors (renpy.org). Independent project, not affiliated with or endorsed by Ren'Py." size _fs_small color "#92949a" substitute False
-                            vbar value YScrollValue("modlab_config")
-                    frame:
-                        xfill True
-                        background "#2b2c30"
-                        padding (0, 0)
-                        ysize 1
-                        null
-                    text ((_s["msg"] + "   ") if _s["msg"] else "") + "mode " + str(_settings.get("mode")) + " - label: " + str(modlab.get_current_label()) size _fs_small color ("#f5f5f4" if _s["msg"] else "#92949a") substitute False
+                                    hbox:
+                                        spacing int(10 * _scale)
+                                        textbutton modlab.escape_text(modlab.yes_no_label("Show MODLAB button: ", _settings.get("show_button"))):
+                                            style "modlab_button"
+                                            background modlab.canvas_bg("button", "#221e30", 16)
+                                            hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                            xsize _cw - int(126 * _scale)
+                                            text_xalign 0.0
+                                            left_padding int(26 * _scale)
+                                            yminimum int(_btn_h * 0.88)
+                                            text_size _fs
+                                            action Function(modlab._ui, "toggle_setting", "show_button")
+                                        textbutton "?":
+                                            style "modlab_button"
+                                            background modlab.canvas_bg("button", "#6b05e5" if getattr(modlab._state, "config_show_button_help", False) else "#221e30", 16)
+                                            hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                            selected_background modlab.canvas_bg("button", "#6b05e5", 16)
+                                            xsize int(72 * _scale)
+                                            text_xalign 0.5
+                                            text_color "#ffffff"
+                                            text_bold True
+                                            yminimum int(_btn_h * 0.88)
+                                            text_size _fs
+                                            selected bool(getattr(modlab._state, "config_show_button_help", False))
+                                            action Function(modlab._ui, "toggle_config_show_button_help")
+                                    if getattr(modlab._state, "config_show_button_help", False):
+                                        frame:
+                                            xfill True
+                                            background modlab.canvas_bg("card", "#1c1929")
+                                            padding (int(28 * _scale), int(16 * _scale))
+                                            text "Button hidden? Tap the top-left corner (where the button was) or press Alt+M to reopen ModLab." size _fs_small color "#b7b0c6"
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Watch in screen corner: ", _settings.get("show_watch"))):
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        action Function(modlab._ui, "toggle_setting", "show_watch")
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Auto-backup before first edit: ", _settings.get("auto_backup"))):
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        action Function(modlab._ui, "toggle_setting", "auto_backup")
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Walkthrough annotations: ", _settings.get("walkthrough"))):
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        action Function(modlab._ui, "toggle_setting", "walkthrough")
+                                    textbutton modlab.escape_text(modlab.wt_mode_label()):
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        action Function(modlab._ui, "set_setting", "walkthrough_mode", "corner" if _settings.get("walkthrough_mode") == "inline" else "inline")
+                                    textbutton modlab.escape_text(modlab.yes_no_label("Gallery spoiler guard: ", _settings.get("gallery_spoiler"))):
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        action Function(modlab._ui, "toggle_setting", "gallery_spoiler")
+                                    hbox:
+                                        spacing int(10 * _scale)
+                                        textbutton modlab.escape_text(modlab.mode_label()):
+                                            style "modlab_button"
+                                            background modlab.canvas_bg("button", "#221e30", 16)
+                                            hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                            selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                            xsize _cw - int(126 * _scale)
+                                            text_xalign 0.0
+                                            left_padding int(26 * _scale)
+                                            yminimum int(_btn_h * 0.88)
+                                            text_size _fs
+                                            action Function(modlab._ui, "set_setting", "mode", "player" if _settings.get("mode") == "lab" else "lab")
+                                        textbutton "?":
+                                            style "modlab_button"
+                                            background modlab.canvas_bg("button", "#6b05e5" if getattr(modlab._state, "config_mode_help", False) else "#221e30", 16)
+                                            hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                            selected_background modlab.canvas_bg("button", "#6b05e5", 16)
+                                            xsize int(72 * _scale)
+                                            text_xalign 0.5
+                                            text_color "#ffffff"
+                                            text_bold True
+                                            yminimum int(_btn_h * 0.88)
+                                            text_size _fs
+                                            selected bool(getattr(modlab._state, "config_mode_help", False))
+                                            action Function(modlab._ui, "toggle_config_mode_help")
+                                    if getattr(modlab._state, "config_mode_help", False):
+                                        frame:
+                                            xfill True
+                                            background modlab.canvas_bg("card", "#1c1929")
+                                            padding (int(28 * _scale), int(16 * _scale))
+                                            vbox:
+                                                spacing int(6 * _scale)
+                                                text "Lab: everything is shown, including Other and Text variables and non-editable values. Persistent editing is available. Best for exploring and fixing." size _fs_small color "#b7b0c6"
+                                                text "Player: a cleaner list with only editable known stats (Other and Text are hidden) and no Persistent editing. Best for playing." size _fs_small color "#b7b0c6"
+                                    textbutton "Back up save now":
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        action Function(modlab._ui, "make_backup")
+                                    textbutton "Export diagnostic (JSON)":
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        action Function(modlab._ui, "export_diagnostic")
+                                    textbutton "About":
+                                        style "modlab_button"
+                                        background modlab.canvas_bg("button", "#6b05e5" if getattr(modlab._state, "config_about_open", False) else "#221e30", 16)
+                                        hover_background modlab.canvas_bg("button", "#2c2640", 16)
+                                        selected_background modlab.canvas_bg("button", "#6b05e5", 16)
+                                        xfill True
+                                        text_xalign 0.0
+                                        left_padding int(26 * _scale)
+                                        yminimum int(_btn_h * 0.88)
+                                        text_size _fs
+                                        text_bold True
+                                        selected bool(getattr(modlab._state, "config_about_open", False))
+                                        action Function(modlab._ui, "toggle_config_about")
+                                    if getattr(modlab._state, "config_about_open", False):
+                                        frame:
+                                            xfill True
+                                            background modlab.canvas_bg("card", "#1c1929")
+                                            padding (int(28 * _scale), int(18 * _scale))
+                                            vbox:
+                                                spacing int(8 * _scale)
+                                                text "No network, no embedded fonts. Settings and history live in the game save folder (modlab.json)." size _fs_small color "#b7b0c6"
+                                                text ("ModLab Universal v" + modlab.VERSION + " by " + modlab.ORIGINAL_AUTHOR) size _fs_small color "#f5f5f4" substitute False
+                                                text ("Original project: " + modlab.ORIGINAL_REPOSITORY) size _fs_small color "#b7b0c6" substitute False
+                                                text (modlab.LICENSE_NAME + " - modify and redistribute with credit to the original ModLab Universal project, attribution and NOTICE retained, changes marked.") size _fs_small color "#b7b0c6" substitute False
+                                                text "Built for the Ren'Py Visual Novel Engine by Tom Rothamel and contributors (renpy.org). Independent project, not affiliated with or endorsed by Ren'Py." size _fs_small color "#b7b0c6" substitute False
+                            vbar style "modlab_vbar" value YScrollValue("modlab_config")
+                    if _s["msg"]:
+                        frame:
+                            xfill True
+                            background "#3b3152"
+                            padding (0, 0)
+                            ysize 1
+                            null
+                        text _s["msg"] size _fs_small color "#f5f5f4" substitute False
 
     if _s["confirm"]:
         frame:
             modal True
             align (0.5, 0.5)
             xsize min(640, int(_sw * 0.9))
-            background "#2ef2a0"
+            background modlab.canvas_bg("legend")
             padding (0, int(10 * _scale), 0, 0)
             frame:
                 xfill True
@@ -5448,7 +7953,7 @@ screen modlab_overlay():
                     spacing 16
                     if _s["confirm"].get("action") == "persistent":
                         text ("Set persistent." + _s["confirm"]["name"] + " from " + str(_s["confirm"]["old"]) + " to " + str(_s["confirm"]["new"]) + "?") size _fs color "#f5f5f4" substitute False
-                        text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup is made first.") size _fs_small color "#a8a9ad" substitute False
+                        text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup is made first.") size _fs_small color "#b7b0c6" substitute False
                         hbox:
                             spacing 16
                             textbutton ("Yes, continue" if _s["confirm"]["step"] == 1 else "Yes, apply") xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_yes")
@@ -5456,19 +7961,19 @@ screen modlab_overlay():
                     elif _s["confirm"].get("action") in ("gallery_unlock", "gallery_restore", "gallery_replay"):
                         text _s["confirm"]["summary"] size _fs color "#f5f5f4" substitute False
                         if _s["confirm"].get("action") == "gallery_replay":
-                            text "Replay uses current values only for variables the scene displays. It stops before the next story label after dialogue starts; End replay stays visible." size _fs_small color "#a8a9ad"
+                            text "Replay uses current values only for variables the scene displays. It stops before the next story label after dialogue starts; End replay stays visible." size _fs_small color "#b7b0c6"
                             if _s["confirm"].get("substitute_missing"):
-                                text "Substitute name (only inside this replay):" size _fs_small color "#a8a9ad"
+                                text "Substitute name (only inside this replay):" size _fs_small color "#b7b0c6"
                                 input value VariableInputValue("_modlab_edit_text") color "#f5f5f4" size _fs xminimum int(_sw * 0.35)
                         else:
-                            text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup and a ModLab snapshot are made first. Paid/deluxe content is excluded.") size _fs_small color "#a8a9ad" substitute False
+                            text ("Step " + str(_s["confirm"]["step"]) + " of 2. This affects ALL saves and never rolls back. A persistent file backup and a ModLab snapshot are made first. Paid/deluxe content is excluded.") size _fs_small color "#b7b0c6" substitute False
                         hbox:
                             spacing 16
                             textbutton "Yes, continue / apply" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_yes")
                             textbutton "No" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_no")
                     else:
                         text ("Jump to label " + _s["confirm"]["label"] + "?") size _fs color "#f5f5f4" substitute False
-                        text "A save backup is made first. The story continues from that label." size _fs_small color "#a8a9ad"
+                        text "A save backup is made first. The story continues from that label." size _fs_small color "#b7b0c6"
                         hbox:
                             spacing 16
                             textbutton "Yes, jump" xfill True text_xalign 0.0 yminimum _btn_h text_size _fs action Function(modlab._ui, "confirm_yes")
@@ -5478,53 +7983,89 @@ style modlab_button_text:
     color "#f5f5f4"
     hover_color "#f5f5f4"
     selected_color "#f5f5f4"
-    insensitive_color "#5c5d61"
+    insensitive_color "#6f6882"
 
 style modlab_button:
-    background "#222327"
-    hover_background "#1c2620"
-    selected_background "#1c2620"
-    insensitive_background "#17181b"
+    background "#211b30"
+    hover_background "#251d3a"
+    selected_background "#251d3a"
+    insensitive_background "#14101f"
     padding (16, 13)
 
 style modlab_tab_text:
-    color "#92949a"
+    color "#a49db5"
     hover_color "#f5f5f4"
     selected_color "#f5f5f4"
 
 style modlab_tab:
-    background "#1a1b1e"
-    hover_background "#222327"
-    selected_background "#222327"
+    background "#171321"
+    hover_background "#211b30"
+    selected_background "#211b30"
     padding (14, 11)
 
 style modlab_chip_text:
-    color "#a8a9ad"
+    color "#b7b0c6"
     hover_color "#f5f5f4"
-    selected_color "#2ef2a0"
+    selected_color "#ffffff"
 
 style modlab_chip:
-    background "#1a1b1e"
-    hover_background "#2b2c30"
-    selected_background "#1c2620"
+    background "#171321"
+    hover_background "#3b3152"
+    selected_background "#6b05e5"
     padding (6, 12)
 
 style modlab_ghost_text:
-    color "#a8a9ad"
+    color "#b7b0c6"
     hover_color "#f5f5f4"
     selected_color "#f5f5f4"
 
 style modlab_ghost:
     background "#00000000"
-    hover_background "#1c2620"
-    selected_background "#1c2620"
+    hover_background "#251d3a"
+    selected_background "#251d3a"
     padding (14, 11)
+
+
+style modlab_hero_text:
+    color "#f5f5f4"
+    hover_color "#f5f5f4"
+    selected_color "#f5f5f4"
+    insensitive_color "#6f6882"
+
+style modlab_hero:
+    background "#211b30"
+    hover_background "#2a2140"
+    selected_background "#2a2140"
+    insensitive_background "#14101f"
+    padding (28, 24)
+
+style modlab_primary_text:
+    color "#100f16"
+    hover_color "#100f16"
+    selected_color "#100f16"
+    insensitive_color "#6f6882"
+
+style modlab_primary:
+    background "#08f2f3"
+    hover_background "#2afafc"
+    selected_background "#08f2f3"
+    insensitive_background "#14101f"
+    padding (16, 13)
+
+style modlab_vbar:
+    xsize 14
+    thumb "#6b05e5"
+    hover_thumb "#a81df2"
+    base_bar "#171321"
+    thumb_offset 0
+    bar_invert True
+    bar_resizing True
 
 # Invisible recovery hotspot (button hidden): no idle background, only a
 # faint tint on desktop hover so it can be found with a mouse.
 style modlab_hotspot:
     background "#00000000"
-    hover_background "#2ef2a022"
+    hover_background "#08f2f322"
     selected_background "#00000000"
     insensitive_background "#00000000"
     padding (0, 0)

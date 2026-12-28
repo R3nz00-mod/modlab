@@ -23,7 +23,7 @@ but removing them violates the license terms below.
   do not imply endorsement by the original author.
 - Cite the project using `CITATION.cff` when a citation is needed.
 - Official release files are identified by the SHA-256 checksums in
-  `SHA256SUMS-0.10.8.txt` and in the release notes. If a file's hash
+  `SHA256SUMS-0.11.0.txt` and in the release notes. If a file's hash
   does not match, it is not the official build.
 
 ## Ren'Py credit
@@ -78,7 +78,7 @@ Ren'Py, Tom Rothamel or its contributors. Keep this credit intact.
   landscape and portrait.
 - Update `CHANGELOG.md` for every change, and the README, `SUPPORT.md`,
   `llms.txt` and Support README when behavior or claims change.
-- Refresh `SHA256SUMS-0.10.8.txt` (or the current version's checksum
+- Refresh `SHA256SUMS-0.11.0.txt` (or the current version's checksum
   file) whenever a release file changes, and put the same checksums
   and origin note in the release notes.
 - Report honestly what was tested, what failed and what was not

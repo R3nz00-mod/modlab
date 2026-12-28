@@ -8,7 +8,7 @@
 
 One open `.rpy` file. No network, no embedded fonts, no external assets.
 
-![Version](https://img.shields.io/badge/version-0.10.9-0f766e?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.11.0-0f766e?style=flat-square)
 ![Status](https://img.shields.io/badge/status-stable-0f766e?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
@@ -29,15 +29,15 @@ One open `.rpy` file. No network, no embedded fonts, no external assets.
 
 | Edition | File | Version | Purpose |
 | --- | --- | --- | --- |
-| **Standard Edition** | `zz_modlab.rpy` | **0.10.9 stable** | Normal use |
-| **Support Edition** | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) | **0.10.9 stable** | Same panel, focused on when something goes wrong: sanitized AI support bundle with preview/copy/save, captured ModLab errors and error codes |
+| **Standard Edition** | `zz_modlab.rpy` | **0.11.0 stable** | Normal use |
+| **Support Edition** | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) | **0.11.0 stable** | Same panel, focused on when something goes wrong: sanitized AI support bundle with preview/copy/save, captured ModLab errors and error codes |
 | Diagnostic | `zz_diag.rpy` | 1.2 | Standalone diagnostic (JSON not sanitized) |
 
 Both editions are stable, share the same version number and cheat
 panel, and differ only in the Support Edition's extra support tools.
 Install only one at a time. Download the current builds from the
-[0.10.9 Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.10.9)
-or the [0.10.9 Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.10.9-support)
+[0.11.0 Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.11.0)
+or the [0.11.0 Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.11.0-support)
 (both include `zz_diag.rpy`), or browse [all releases](https://github.com/R3nz00-mod/modlab/releases).
 See [`SUPPORT.md`](SUPPORT.md) for help and the FAQ. Older
 builds live in [`versions/`](versions/) and are unstable testing-phase
@@ -46,8 +46,10 @@ versions, kept for reference and download only.
 ## What it does
 
 Tap the **MODLAB** button on screen, or press **Alt+M** on PC. The panel
-uses a black/mint theme drawn by code, the game's own font, and opens
-instantly. It starts on a hub: each section opens as its own full-panel
+uses the ModLab logo palette (purple, blue and cyan on near-black)
+with rounded embedded-PNG surfaces and clean stroke icons, the game's
+own font, and opens instantly. Variables and Gallery are the large
+cards at the top of the hub; the other sections sit below them. It starts on a hub: each section opens as its own full-panel
 screen with a Back button, and sections that filter put search beside
 the section title.
 
@@ -82,7 +84,6 @@ Safety built in:
   edit of a session. If the copy fails, the edit is cancelled.
 - Its own overlay screen. Game screens are never overwritten.
 - Unknown structures degrade gracefully instead of breaking the game.
-- If the canvas drawing ever fails, it falls back to plain surfaces.
 - Button hidden? Tap the top-left corner of the screen, or press Alt+M.
 
 ## Screenshots
@@ -96,7 +97,7 @@ Safety built in:
 Download `zz_modlab.rpy` from the
 [latest release](https://github.com/R3nz00-mod/modlab/releases/latest)
 (Standard), or from the
-[Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.10.9-support)
+[Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.11.0-support)
 if you want the support tools. Install only one edition.
 
 - [ ] **Back up the game's save folder.** This step is not optional.
@@ -149,8 +150,8 @@ the panel's own diagnostic export in Config is enough.
 
 | Location | Status |
 | --- | --- |
-| `zz_modlab.rpy` in this root folder | **0.10.9 stable Standard Edition** |
-| [`support-edition/`](support-edition/) | **0.10.9 stable Support Edition** |
+| `zz_modlab.rpy` in this root folder | **0.11.0 stable Standard Edition** |
+| [`support-edition/`](support-edition/) | **0.11.0 stable Support Edition** |
 | [`versions/`](versions/) | Unstable testing-phase builds, reference only |
 
 Old versions can break saves and games in ways the stable release
@@ -159,11 +160,12 @@ and back up your saves first.
 
 ## Status
 
-- **0.10.9 is the stable release**, tested in Ren'Py games, including
-  on Android through JoiPlay with Ren'Py 8.5, with Gallery POV/continue
-  replay choices confirmed on device. It can still go wrong in
-  a specific game, which is why the backup warning above applies to
-  it too.
+- **0.11.0 is the stable release**: the definitive logo-palette design
+  (rounded surfaces, new icons, mode badge in the header) plus inline
+  walkthrough plates anchored to the choice itself. Tested in Ren'Py
+  games, including on Android through JoiPlay. It can still go wrong
+  in a specific game, which is why the backup warning above applies
+  to it too.
 - Ren'Py 7 compatibility is designed for, but not yet proven.
 - Full history in [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -189,7 +191,7 @@ Ren'Py, Tom Rothamel or its contributors.
 
 AI assistants and contributors: see [`AGENTS.md`](AGENTS.md) for the
 attribution rules and project conventions. To cite this project, use
-[`CITATION.cff`](CITATION.cff). Official 0.10.9 release files are
+[`CITATION.cff`](CITATION.cff). Official 0.11.0 release files are
 identified by the SHA-256 checksums in
-[`SHA256SUMS-0.10.9.txt`](SHA256SUMS-0.10.9.txt); if a downloaded
+[`SHA256SUMS-0.11.0.txt`](SHA256SUMS-0.11.0.txt); if a downloaded
 file's hash does not match, it is not the official build.

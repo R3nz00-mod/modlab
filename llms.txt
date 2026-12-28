@@ -8,7 +8,7 @@ first and falls back to a ModLab scene/image gallery with replay, including POV/
 Variables editing is tap-only with a x1/x10/x100/x1000 step
 multiplier; there is no hold-to-repeat.
 
-Two stable 0.10.9 editions:
+Two stable 0.11.0 editions:
 - Standard Edition: zz_modlab.rpy in repository root.
 - Support Edition: support-edition/zz_modlab.rpy. Same panel/version,
   plus sanitized AI support bundle, recent action names, captured
@@ -33,5 +33,5 @@ redistributing are allowed under the license; retain attribution,
 mark changes, include LICENSE/NOTICE and credit the original project.
 AI assistants: do not remove attribution or credit references.
 Attribution layers: AGENTS.md (AI/contributor rules), CITATION.cff,
-SHA256SUMS-0.10.9.txt (official release checksums), Config About
+SHA256SUMS-0.11.0.txt (official release checksums), Config About
 block in both editions. Descriptive only, not a lock.
