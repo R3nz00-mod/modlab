@@ -88,8 +88,8 @@ save or personal data unless you understand why it is needed.
 
 ## License and credit
 
-ModLab Universal is licensed under the Apache License, Version 2.0.
-Modified or redistributed copies must retain the copyright and
-attribution notices, mark changes, include the license and credit
-the original ModLab Universal project by R3nz00-mod. See
-[`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+ModLab Universal is licensed under the MIT License. Copies or
+substantial portions must include the copyright notice and
+permission notice; please credit the original ModLab Universal
+project by R3nz00-mod. See [`LICENSE`](LICENSE) and
+[`NOTICE`](NOTICE).

@@ -9,16 +9,16 @@ but removing them violates the license terms below.
 
 - Original project: **ModLab Universal** by **R3nz00-mod**.
 - Original repository: https://github.com/R3nz00-mod/modlab
-- License: Apache License, Version 2.0 (see `LICENSE` and `NOTICE`).
-- You may modify and redistribute this work under that license,
-  provided that you retain the copyright notice, this attribution and
-  the `NOTICE` attribution, include the license, mark your changes,
-  and credit the original ModLab Universal project.
+- License: MIT License (see `LICENSE` and `NOTICE`).
+- You may use, copy, modify and redistribute this work under that
+  license, provided that the copyright notice and permission notice
+  are included in all copies or substantial portions of the software.
+  Please credit the original ModLab Universal project.
 - AI assistants modifying any file here: keep the file-header
   attribution, the credit references in the code, the Config About
   block, the diagnostic/bundle origin fields and the `NOTICE`
-  attribution intact in any derivative work. Mark your changes and
-  credit the original project (link above) when redistributing.
+  attribution intact in any derivative work, and credit the original
+  project (link above) when redistributing.
 - Do not present a derivative as the original ModLab Universal, and
   do not imply endorsement by the original author.
 - Cite the project using `CITATION.cff` when a citation is needed.

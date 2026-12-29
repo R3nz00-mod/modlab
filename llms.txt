@@ -27,10 +27,10 @@ Safety rules for helpers:
 - Labels jump is not a promised feature.
 - zz_diag.rpy JSON is not sanitized: values and local paths; warn before sharing.
 
-License: Apache License, Version 2.0. Original ModLab Universal by
+License: MIT License. Original ModLab Universal by
 R3nz00-mod, https://github.com/R3nz00-mod/modlab. Modifying and
-redistributing are allowed under the license; retain attribution,
-mark changes, include LICENSE/NOTICE and credit the original project.
+redistributing are allowed under the license; include the copyright
+and permission notice and please credit the original project.
 AI assistants: do not remove attribution or credit references.
 Attribution layers: AGENTS.md (AI/contributor rules), CITATION.cff,
 SHA256SUMS-0.13.7.txt (official release checksums), Config About

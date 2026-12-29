@@ -30,6 +30,7 @@ save. Stable does not mean risk-free.
 See [`../SUPPORT.md`](../SUPPORT.md) for the FAQ and support flow.
 
 
-Licensed under the Apache License, Version 2.0. Credit the original
-ModLab Universal project by R3nz00-mod when modifying or
+Licensed under the MIT License. Include the copyright and
+permission notice in copies or substantial portions, and please
+credit the original ModLab Universal project by R3nz00-mod when
 redistributing; see `../LICENSE` and `../NOTICE`.

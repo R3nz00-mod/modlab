@@ -34,6 +34,8 @@ never overwrite a good save while testing.
   the next step, and a Replay Safety Report (verdict, labels
   scanned, variables carried, missing names and why) is shown
   before any replay.
+- License changed to MIT (see `LICENSE`); please keep the
+  copyright and permission notice and credit the original project.
 - Text centering fixed across the panel; the per-variable favorite
   button is a star icon. Standard and Support editions, same
   version, both stable. Stable does not mean risk-free: back up
@@ -71,7 +73,7 @@ never overwrite a good save while testing.
   dedicated section screens, search beside the section title.
 - Variables back to plain tap editing (-10/-1/+1/+10 with
   x1/x10/x100/x1000 multiplier); hold-to-repeat removed.
-- Apache 2.0 license with NOTICE attribution, `AGENTS.md`,
+- Open-source license with attribution notice, `AGENTS.md`,
   `CITATION.cff`, release checksums and a Config About block.
   Attribution is descriptive only; removing it breaks nothing.
 

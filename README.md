@@ -12,7 +12,7 @@ No network, no embedded fonts, no external assets.
 ![Status](https://img.shields.io/badge/status-stable-0f766e?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
-![License](https://img.shields.io/badge/license-Apache--2.0-0f766e?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-0f766e?style=flat-square)
 
 [Download](#download) · [Install](#install) · [Features](#features) · [Gallery](#gallery) · [Safety](#safety) · [Help](SUPPORT.md) · [Changelog](CHANGELOG.md)
 
@@ -265,11 +265,12 @@ you need one, and back up your saves first.
 ## License and credits
 
 ModLab Universal is open source under the
-[Apache License, Version 2.0](LICENSE). You may use, modify and
-redistribute it under that license, provided that you retain the
-copyright and attribution notices, mark your changes, include the
-license, and credit the original **ModLab Universal** project by
-**R3nz00-mod** (see [`NOTICE`](NOTICE)):
+[MIT License](LICENSE). You may use, copy, modify and redistribute
+it under that license, provided that the copyright notice and
+permission notice are included in all copies or substantial
+portions of the software. Please credit the original
+**ModLab Universal** project by **R3nz00-mod**
+(see [`NOTICE`](NOTICE)):
 https://github.com/R3nz00-mod/modlab
 
 Built for the [Ren'Py Visual Novel Engine](https://www.renpy.org/) by Tom
