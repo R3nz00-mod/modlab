@@ -8,7 +8,7 @@
 
 No network, no embedded fonts, no external assets.
 
-![Version](https://img.shields.io/badge/version-0.11.0-0f766e?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.13.7-0f766e?style=flat-square)
 ![Status](https://img.shields.io/badge/status-stable-0f766e?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
@@ -45,8 +45,8 @@ whole mod.
 
 | Edition | Choose it if | Download | In the repository |
 | --- | --- | --- | --- |
-| **Standard** 0.11.0 | You want the panel for normal use | [Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.11.0) | [`zz_modlab.rpy`](zz_modlab.rpy) |
-| **Support** 0.11.0 | Something goes wrong and you need help | [Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.11.0-support) | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) |
+| **Standard** 0.13.7 | You want the panel for normal use | [Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.13.7) | [`zz_modlab.rpy`](zz_modlab.rpy) |
+| **Support** 0.13.7 | Something goes wrong and you need help | [Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.13.7-support) | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) |
 
 Both editions are stable and have the same cheat panel. The Support
 Edition adds a sanitized AI support bundle (preview, copy and save),
@@ -57,8 +57,8 @@ captured ModLab errors and error codes.
 
 Both releases also include the standalone [diagnostic](#diagnostic-zz_diagrpy),
 `zz_diag.rpy` 1.2. See [all releases](https://github.com/R3nz00-mod/modlab/releases).
-Official 0.11.0 files can be verified against the SHA-256 checksums in
-[`SHA256SUMS-0.11.0.txt`](SHA256SUMS-0.11.0.txt). If a hash does not
+Official 0.13.7 files can be verified against the SHA-256 checksums in
+[`SHA256SUMS-0.13.7.txt`](SHA256SUMS-0.13.7.txt). If a hash does not
 match, it is not the official build.
 
 ## Install
@@ -106,13 +106,17 @@ uses the game's own font.
 | **Watch** | Pin variables and watch their values live in the corner of the screen. |
 | **Labels** | Searchable label list with the current label tracked. |
 | **Persistent** | Lab mode only. Edits top-level primitive values, with internal `persistent._*` fields hidden, two-step confirmation and a versioned backup. **Affects all saves.** |
-| **History** | Records every edit, with undo. History, pins and settings persist in `modlab.json` in the save folder. |
-| **Config** | Button and watch visibility, auto-backup, walkthrough on/off and position, Gallery spoiler guard, Lab/Player mode, manual save backup and JSON diagnostic export. |
+| **History** | Records every edit, with conditional undo and redo. History, pins, favorites, recents and settings persist in `modlab.json` in the save folder. |
+| **Config** | Button and watch visibility, auto-backup and Backup Manager, walkthrough mode, Gallery spoiler guard, Lab/Player mode, manual save backup and JSON diagnostic export. |
 
 ### Variables
 
 - **Groups:** Money, Relationship, Time, Progress, Flags, Text and Other.
   Character stats detected from choice menus go under Relationship.
+- **Favorites and recents:** star/clock toggles beside the step
+  multiplier; tap the active toggle again to return to the full list.
+  Search understands EN/PT synonyms, nested key paths and current
+  values.
 - **Editing:** type-validated. -10 / -1 / +1 / +10 with a x1 / x10 /
   x100 / x1000 step multiplier, boolean toggle, and exact value or text
   entry. The list scrolls by dragging with a finger.
@@ -123,15 +127,20 @@ uses the game's own font.
 
 ### Walkthrough
 
-A read-only legend of every visible choice. The game's menu is never
-touched.
+**Inline is the default.** Each choice shows two plain lines:
+**Changes:** what the choice does, and **Next:** where it goes.
+Choices use ModLab's own slightly translucent box at the left,
+vertically centered, growing with the text; long menus scroll.
+The game's caption and action are untouched.
 
-- Results look like `[points +3]`, `[no change]`, `[unknown]` or
-  `maybe ...`.
+- Exclusive If/Else branches are shown separately and never summed;
+  conditions are named, and anything that cannot be proven says
+  "not fully analyzed" instead of guessing.
 - Point functions with literal arguments are shown with their source,
   never as a promised change in value.
-- The legend sits in the corner by default. **Inline mode**, anchored to
-  each choice, is experimental and falls back to the corner.
+- If an annotation cannot be proven visible inline, that choice
+  falls back to the corner legend. Config cycles
+  Inline -> Corner -> Off; a saved preference is respected.
 
 ## Gallery
 
@@ -182,7 +191,11 @@ and can be undone.
   **file copy** of the newest save. If the copy fails, the edit is
   cancelled. Auto-backup is a setting in Config, and it does not replace
   your own backup of the whole save folder.
-- ModLab uses its own overlay screen and never overwrites game screens.
+- ModLab uses its own overlay screen. Only while an annotated inline
+  menu is open does it show its own choice box; the next menu uses
+  the game's screen again.
+- Persistent edits require a verified persistent-file backup, and
+  undo/redo refuse to overwrite a value the game changed afterwards.
 - Unknown structures degrade gracefully instead of breaking the game.
 
 ## Compatibility
@@ -232,8 +245,8 @@ delete `zz_diag.rpy` and `zz_diag.rpyc`.
 
 - Compatibility with any particular game is not guaranteed; unknown
   structures degrade gracefully instead of being guessed.
-- Walkthrough effects that cannot be proven stay `[unknown]`; ModLab
-  never invents a delta.
+- Walkthrough effects that cannot be proven stay unknown; ModLab
+  never invents a delta or a destination.
 - Gallery fallback replay is experimental and can stop safely.
 - Paid, deluxe, patron and DLC content is never unlocked.
 - Ren'Py 7 is designed for, but not yet proven on a real game.

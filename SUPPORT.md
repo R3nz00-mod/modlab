@@ -4,7 +4,7 @@
 > Stable does not mean risk-free. Back up saves before editing,
 > updating, removing or troubleshooting. Test on a disposable save.
 
-## Two stable 0.11.0 editions
+## Two stable 0.13.7 editions
 
 | Edition | File | Use it when |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | Support Edition | `support-edition/zz_modlab.rpy` | Something went wrong and you want help, including from an AI |
 
 Both are stable and have the same version number and cheat panel.
-Both 0.11.0 releases also include the standalone `zz_diag.rpy`
+Both 0.13.7 releases also include the standalone `zz_diag.rpy`
 diagnostic.
 The Support Edition only adds support tools: recent ModLab actions,
 captured ModLab errors with a short error code, and a sanitized
@@ -44,7 +44,7 @@ try the standalone `zz_diag.rpy` diagnostic.
 ### The MODLAB button disappeared
 Tap the top-left corner or press Alt+M, then check Config.
 
-### Walkthrough shows `[unknown]` or no annotation
+### Walkthrough says "not fully analyzed" or shows no annotation
 That is intentional when an effect cannot be proven safely. Open the
 choice, open ModLab over it and export the diagnostic, or generate a
 support bundle in the Support Edition.
