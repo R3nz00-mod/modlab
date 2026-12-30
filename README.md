@@ -8,7 +8,7 @@
 
 No network, no embedded fonts, no external assets.
 
-![Version](https://img.shields.io/badge/version-0.15.0-0f766e?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.15.1-0f766e?style=flat-square)
 ![Status](https://img.shields.io/badge/status-stable-0f766e?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
@@ -45,8 +45,8 @@ whole mod.
 
 | Edition | Choose it if | Download | In the repository |
 | --- | --- | --- | --- |
-| **Standard** 0.15.0 | You want the panel for normal use | [Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.15.0) | [`zz_modlab.rpy`](zz_modlab.rpy) |
-| **Support** 0.15.0 | Something goes wrong and you need help | [Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.15.0-support) | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) |
+| **Standard** 0.15.1 | You want the panel for normal use | [Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.15.1) | [`zz_modlab.rpy`](zz_modlab.rpy) |
+| **Support** 0.15.1 | Something goes wrong and you need help | [Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.15.1-support) | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) |
 
 Both editions are stable and have the same cheat panel. The Support
 Edition adds a sanitized AI support bundle (preview, copy and save),
@@ -57,14 +57,17 @@ captured ModLab errors and error codes.
 
 Both releases also include the standalone [diagnostic](#diagnostic-zz_diagrpy),
 `zz_diag.rpy` 1.2. See [all releases](https://github.com/R3nz00-mod/modlab/releases).
-0.15.0 adds Freeze exact/floor/ceiling in Lab mode, EN/PT-BR/ES
+0.15.1 fixes startup on Ren'Py 7 (the panel crashed during
+initialization there) and adds a read-only CI quality gate that
+checks both editions on Ren'Py 7.8.7, 8.5.3 and 8.6.2. 0.15.0
+added Freeze exact/floor/ceiling in Lab mode, EN/PT-BR/ES
 interface for part of the panel, a Config hub with switches, a
 choice toast + session choice trail, an unseen-route badge, Jump
 Safety in Labels and Gallery, walkthrough follow-jump precision and
 a browsable Gallery tab with per-group unlock.
 
-Official 0.15.0 files can be verified against the SHA-256 checksums in
-[`SHA256SUMS-0.15.0.txt`](SHA256SUMS-0.15.0.txt). If a hash does not
+Official 0.15.1 files can be verified against the SHA-256 checksums in
+[`SHA256SUMS-0.15.1.txt`](SHA256SUMS-0.15.1.txt). If a hash does not
 match, it is not the official build.
 
 ## Install
@@ -244,7 +247,8 @@ and can be undone.
 
 - Made for **Ren'Py 8.x**. Tested in Ren'Py games, including on Android
   through JoiPlay. It can still fail in a specific game.
-- **Ren'Py 7:** designed for, but not yet proven.
+- **Ren'Py 7:** starts, lints, compiles and passes the built-in
+  self-test on 7.8.7 in CI; not yet proven in a real Ren'Py 7 game.
 
 ## Diagnostic (`zz_diag.rpy`)
 
@@ -291,7 +295,8 @@ delete `zz_diag.rpy` and `zz_diag.rpyc`.
   never invents a delta or a destination.
 - Gallery fallback replay is experimental and can stop safely.
 - Paid, deluxe, patron and DLC content is never unlocked.
-- Ren'Py 7 is designed for, but not yet proven on a real game.
+- Ren'Py 7 startup is CI-verified on 7.8.7; a real Ren'Py 7 game
+  is not yet proven.
 
 ## Help
 

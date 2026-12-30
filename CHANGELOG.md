@@ -3,6 +3,19 @@
 All notable changes to ModLab Universal. Back up your saves, and
 never overwrite a good save while testing.
 
+## 0.15.1 — 2026-12-30 — Stable: Ren'Py 7 startup fix, CI quality gate
+
+- **Fix (Ren'Py 7 startup):** the panel crashed during
+  initialization on Ren'Py 7 in both editions, so it never
+  opened there. Fixed; both editions now start, lint, compile
+  and pass the built-in self-test on Ren'Py 7.8.7 in CI. A
+  real Ren'Py 7 game is not yet proven.
+- **CI quality gate:** read-only GitHub Actions checks on every
+  push — edition sync (version, changelog, checksums), static
+  invariants, lint and compile of both editions, self-test on
+  Ren'Py 7.8.7/8.5.3/8.6.2, and native smoke testcases on
+  8.5.3/8.6.2. No feature changes in this release.
+
 ## 0.15.0 — 2026-12-29 — Stable: Freeze, i18n, walkthrough precision, gallery
 
 - **Walkthrough precision v2:** a literal `jump` inside an

@@ -1,4 +1,4 @@
-# ModLab Universal 0.15.0 - Standard Edition (testing)
+# ModLab Universal 0.15.1 - Standard Edition (stable)
 # Copyright 2026 R3nz00-mod
 # Original project: ModLab Universal - https://github.com/R3nz00-mod/modlab
 # Licensed under the MIT License. You may use, copy, modify and
@@ -34,8 +34,7 @@
 # Choice toast + session choice trail (History), unseen-route
 # badge in the Walkthrough, and Jump Safety reports in Labels
 # and Gallery. The game's own menus are never touched.
-# Testing build: not stable until
-# device-tested.
+# Stable patch build; back up saves before updating.
 # Tap-only editing: fixed -10/-1/+1/+10 buttons, multiplied by
 # the x1/x10/x100/x1000 selector; no hold-to-repeat.
 # Black purple-to-cyan theme drawn by code, game font only, normal-size values,
@@ -129,7 +128,7 @@ init 999 python in modlab:
     _bi_ord = _builtins.ord
     _bi_hex = _builtins.hex
 
-    VERSION = "0.15.0"
+    VERSION = "0.15.1"
     _MAX_WATCH = 50
     _MAX_FAVORITES = 100
     _MAX_RECENTS = 30
@@ -155,10 +154,15 @@ init 999 python in modlab:
         }
 
     # State lives outside the store: never saved, never rolled back.
-    _state = _sys.modules.get("_modlab_state")
+    # Python 2 (Ren'Py 7) ModuleType needs a byte string name,
+    # Python 3 (Ren'Py 8) needs str; pick by interpreter version.
+    _state_name = "_modlab_state"
+    if _sys.version_info[0] < 3:
+        _state_name = _state_name.encode("ascii")
+    _state = _sys.modules.get(_state_name)
     if _state is None:
-        _state = _types.ModuleType("_modlab_state")
-        _sys.modules["_modlab_state"] = _state
+        _state = _types.ModuleType(_state_name)
+        _sys.modules[_state_name] = _state
     if not hasattr(_state, "history"):
         _state.history = []
     if not hasattr(_state, "watch"):

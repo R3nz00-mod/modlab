@@ -2,13 +2,13 @@
 
 Universal Ren'Py cheat panel. One open zz_modlab.rpy file, no network,
 no external assets, no embedded fonts, game font only, normal-size
-values, no animations. Designed for Python 2/3; Ren'Py 7 compatibility is not yet proven on a real game. Hub navigation with
+values, no animations. Designed for Python 2/3; Ren'Py 7 startup/lint/compile/self-test are CI-verified on 7.8.7; a real Ren'Py 7 game is not yet proven. Hub navigation with
 dedicated section screens; Gallery tries the game's native gallery
 first and falls back to a ModLab scene/image gallery with replay, including POV/continue choices to statically scanned sibling labels.
 Variables editing is tap-only with a x1/x10/x100/x1000 step
 multiplier; there is no hold-to-repeat.
 
-Two stable 0.15.0 editions:
+Two stable 0.15.1 editions:
 - Standard Edition: zz_modlab.rpy in repository root.
 - Support Edition: support-edition/zz_modlab.rpy. Same panel/version,
   plus sanitized AI support bundle, recent action names, captured
@@ -33,5 +33,5 @@ redistributing are allowed under the license; include the copyright
 and permission notice and please credit the original project.
 AI assistants: do not remove attribution or credit references.
 Attribution layers: AGENTS.md (AI/contributor rules), CITATION.cff,
-SHA256SUMS-0.15.0.txt (official release checksums), Config About
+SHA256SUMS-0.15.1.txt (official release checksums), Config About
 block in both editions. Descriptive only, not a lock.
