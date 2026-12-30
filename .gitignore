@@ -28,3 +28,4 @@ tests/harness/game/saves/
 tests/harness-support/game/saves/
 tests/harness/game/cache/
 tests/harness-support/game/cache/
+tests/harness/game/zz_ci_test.rpy
