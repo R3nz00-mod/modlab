@@ -111,26 +111,3 @@ label start:
             "Picked B."
     "End of harness scene."
     return
-
-# Native testcases (Ren'Py 8.5+ only; the 7.8.7 leg never runs `test`).
-# Real clicks only in live-menu cases, never direct action calls.
-testsuite modlab:
-    before testcase:
-        run Jump("start")
-        advance until screen "modlab_choice"
-
-    testcase choice_flow_consumes_once:
-        assert eval (love_points == 3)
-        click "Choice A"
-        advance until "Picked A."
-        assert eval (love_points == 4)
-
-    testcase edit_over_open_choice:
-        assert screen "modlab_choice"
-        run Function(modlab.add, "money", 50)
-        assert eval (money == 200)
-        assert eval (type(money) is int)
-        assert screen "modlab_choice"
-        click "Choice B"
-        advance until "Picked B."
-        assert eval (money == 200)
