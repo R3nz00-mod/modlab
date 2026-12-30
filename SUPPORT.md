@@ -4,7 +4,7 @@
 > Stable does not mean risk-free. Back up saves before editing,
 > updating, removing or troubleshooting. Test on a disposable save.
 
-## Two stable 0.13.7 editions
+## Two stable 0.15.0 editions
 
 | Edition | File | Use it when |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | Support Edition | `support-edition/zz_modlab.rpy` | Something went wrong and you want help, including from an AI |
 
 Both are stable and have the same version number and cheat panel.
-Both 0.13.7 releases also include the standalone `zz_diag.rpy`
+Both 0.15.0 releases also include the standalone `zz_diag.rpy`
 diagnostic.
 The Support Edition only adds support tools: recent ModLab actions,
 captured ModLab errors with a short error code, and a sanitized

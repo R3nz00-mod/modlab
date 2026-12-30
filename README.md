@@ -8,7 +8,7 @@
 
 No network, no embedded fonts, no external assets.
 
-![Version](https://img.shields.io/badge/version-0.13.7-0f766e?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.15.0-0f766e?style=flat-square)
 ![Status](https://img.shields.io/badge/status-stable-0f766e?style=flat-square)
 ![Ren'Py](https://img.shields.io/badge/Ren'Py-8.x-121315?style=flat-square)
 ![Network](https://img.shields.io/badge/network-none-121315?style=flat-square)
@@ -45,8 +45,8 @@ whole mod.
 
 | Edition | Choose it if | Download | In the repository |
 | --- | --- | --- | --- |
-| **Standard** 0.13.7 | You want the panel for normal use | [Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.13.7) | [`zz_modlab.rpy`](zz_modlab.rpy) |
-| **Support** 0.13.7 | Something goes wrong and you need help | [Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.13.7-support) | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) |
+| **Standard** 0.15.0 | You want the panel for normal use | [Standard release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.15.0) | [`zz_modlab.rpy`](zz_modlab.rpy) |
+| **Support** 0.15.0 | Something goes wrong and you need help | [Support release](https://github.com/R3nz00-mod/modlab/releases/tag/v0.15.0-support) | [`support-edition/zz_modlab.rpy`](support-edition/zz_modlab.rpy) |
 
 Both editions are stable and have the same cheat panel. The Support
 Edition adds a sanitized AI support bundle (preview, copy and save),
@@ -57,8 +57,14 @@ captured ModLab errors and error codes.
 
 Both releases also include the standalone [diagnostic](#diagnostic-zz_diagrpy),
 `zz_diag.rpy` 1.2. See [all releases](https://github.com/R3nz00-mod/modlab/releases).
-Official 0.13.7 files can be verified against the SHA-256 checksums in
-[`SHA256SUMS-0.13.7.txt`](SHA256SUMS-0.13.7.txt). If a hash does not
+0.15.0 adds Freeze exact/floor/ceiling in Lab mode, EN/PT-BR/ES
+interface for part of the panel, a Config hub with switches, a
+choice toast + session choice trail, an unseen-route badge, Jump
+Safety in Labels and Gallery, walkthrough follow-jump precision and
+a browsable Gallery tab with per-group unlock.
+
+Official 0.15.0 files can be verified against the SHA-256 checksums in
+[`SHA256SUMS-0.15.0.txt`](SHA256SUMS-0.15.0.txt). If a hash does not
 match, it is not the official build.
 
 ## Install
@@ -104,10 +110,10 @@ uses the game's own font.
 | **Walkthrough** | Shows the detectable effects of each visible choice. See [details](#walkthrough). |
 | **Gallery** | Unlocks the game's own gallery, or offers a ModLab scene gallery. See [details](#gallery). |
 | **Watch** | Pin variables and watch their values live in the corner of the screen. |
-| **Labels** | Searchable label list with the current label tracked. |
+| **Labels** | Searchable label list with the current label tracked; jumping shows a Jump Safety report first . |
 | **Persistent** | Lab mode only. Edits top-level primitive values, with internal `persistent._*` fields hidden, two-step confirmation and a versioned backup. **Affects all saves.** |
-| **History** | Records every edit, with conditional undo and redo. History, pins, favorites, recents and settings persist in `modlab.json` in the save folder. |
-| **Config** | Button and watch visibility, auto-backup and Backup Manager, walkthrough mode, Gallery spoiler guard, Lab/Player mode, manual save backup and JSON diagnostic export. |
+| **History** | Records every edit, with conditional undo and redo, plus a read-only session choice trail . History, pins, favorites, recents and settings persist in `modlab.json` in the save folder. |
+| **Config** | Button and watch visibility, auto-backup and Backup Manager, walkthrough mode, Gallery spoiler guard, Lab/Player mode, manual save backup, JSON diagnostic export and game-script ZIP export (`.rpy`/`.rpym` plus compiled files without a source sibling, translations excluded unless enabled in Config, for personal diagnosis; scripts belong to the game's author). |
 
 ### Variables
 
@@ -120,24 +126,47 @@ uses the game's own font.
 - **Editing:** type-validated. -10 / -1 / +1 / +10 with a x1 / x10 /
   x100 / x1000 step multiplier, boolean toggle, and exact value or text
   entry. The list scrolls by dragging with a finger.
-- **Nested values:** containers expand on demand. Only simple values
-  reached by string keys through exact Ren'Py `RevertableDict`s are
-  editable. Lists, objects, plain dicts and `define` roots are
-  read-only. Cycles and truncation are shown in place.
+- **Nested values:** containers expand on demand. Simple values
+  reached through exact Ren'Py revertable containers
+  (`RevertableDict` keys, `RevertableList` indexes) are editable,
+  including a dict inside a list. An expanded revertable list can
+  gain a text/number/bool item ("+ add item"); the append is
+  recorded, so Undo removes it and Redo puts it back. Objects,
+  plain dicts/lists and `define` roots stay read-only, and
+  entitlement keys are never listed. Cycles and truncation are
+  shown in place.
 
 ### Walkthrough
 
-**Inline is the default.** Each choice shows two plain lines:
-**Changes:** what the choice does, and **Next:** where it goes.
-Choices use ModLab's own slightly translucent box at the left,
-vertically centered, growing with the text; long menus scroll.
-The game's caption and action are untouched.
+**Inline is the default.** Each choice shows plain metadata below
+the game's own text, in this order: the **requirement** first when
+the choice is conditional (evaluated against the current state,
+for example "requires Katie >= 10 (you have 7)"), then
+**Changes:** what the choice does, then **Next:** where it goes.
+At most 2 metadata lines in landscape and 3 in portrait. Choices
+use ModLab's own slightly translucent box at the left, vertically
+centered, growing with the text; long menus scroll. The game's
+caption, order and action are untouched.
 
+- An unconditional literal `jump` is followed up to 2 labels deep:
+  effects there are marked "in the next scene", a checked path
+  with no variable effect says "no variable change before the next
+  choice", and choices proven to continue at the same point say
+  so (same point, never same outcome).
+  `call` is never followed and a paid destination is never
+  followed or described.
 - Exclusive If/Else branches are shown separately and never summed;
-  conditions are named, and anything that cannot be proven says
-  "not fully analyzed" instead of guessing.
+  a literal `jump` inside a branch is followed for that branch
+  only. Conditions are named, compound requirements are checked
+  against current values without executing them, and anything that
+  cannot be proven says "not fully analyzed" instead of guessing.
+  Unknown is never hidden.
+- Dict/subscript effects with a literal key are named directly; a
+  dynamic key stays unknown.
 - Point functions with literal arguments are shown with their source,
-  never as a promised change in value.
+  never as a promised change in value. A simple leaf function whose
+  body is only proven assignment/presentation is annotated by those
+  proven effects instead.
 - If an annotation cannot be proven visible inline, that choice
   falls back to the corner legend. Config cycles
   Inline -> Corner -> Off; a saved preference is respected.
@@ -145,7 +174,8 @@ The game's caption and action are untouched.
 ## Gallery
 
 ModLab first looks for the game's own gallery: Ren'Py `Gallery` objects,
-replay items and corroborated gallery-scene labels.
+replay items, nested gallery data structures (label/thumb items
+grouped by character) and corroborated gallery-scene labels.
 
 ### Unlocking the game's gallery
 
@@ -160,6 +190,18 @@ replay items and corroborated gallery-scene labels.
 **Restore** writes back only the targets that still have the value ModLab
 applied. Anything changed afterwards is kept. Paid and deluxe entries
 are excluded, and unknown unlock functions are never called.
+
+The Gallery tab lists the detected scenes with search, a seen/unseen
+filter and, when the game's own structure proves groups (for example
+gallery data grouped by character), a group filter and per-group
+unlock. Counts keep unlocked, locked and unknown separate; unknown
+is never presented as locked, and no percentage is shown while
+anything is unknown. The confirmation states the scope and the
+limits of undo: Restore removes only what ModLab added, scenes
+watched for real after unlocking are also marked unseen by Restore,
+and achievements or cloud-synced state may not revert. The
+pre-unlock `persistent` backup is taken once and is not overwritten
+by later unlock clicks.
 
 ### ModLab fallback gallery (experimental)
 
