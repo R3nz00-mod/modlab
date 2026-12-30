@@ -36,7 +36,7 @@ jobs:
   renpy-matrix:
     name: Ren'Py ${{ matrix.sdk.version }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -119,21 +119,20 @@ jobs:
       - name: Custom self-test (all legs, including 7.8.7)
         run: python3 tools/modlab_tools.py test --sdk ".ci-sdk/renpy-${SDK_VERSION}-sdk"
 
-      # Empty-suite guard: a green run with zero executed testcases is a
-      # failure, not a pass (Claude's failure-proof requirement).
+      # Empty-suite guard lives in the wrapper: Status, case counts and
+      # every expected case name must match, or the step fails. Ren'Py
+      # 8.5 prints the summary but never quits (auto-quit arrived in
+      # 8.6), so the wrapper judges from the complete summary after a
+      # grace period instead of hanging to the job timeout. The native
+      # test file is copied in only here, so the 7.8.7 leg never parses
+      # testsuite syntax.
       - name: Native testcases (Ren'Py 8.5+ only)
         if: matrix.sdk.native_test
+        timeout-minutes: 5
         run: |
           set -euo pipefail
-          SDK=".ci-sdk/renpy-${SDK_VERSION}-sdk"
-          xvfb-run -a "$SDK/renpy.sh" tests/harness test modlab 2>&1 | tee .ci-test.log
-          grep -Eq 'Test cases *: *[1-9][0-9]* \| *[1-9][0-9]* passed' .ci-test.log || {
-            echo "::error::Native test run executed zero testcases"; exit 1; }
-          while IFS= read -r case_name; do
-            [ -n "$case_name" ] || continue
-            grep -q "$case_name" .ci-test.log || {
-              echo "::error::Expected testcase missing from run: $case_name"; exit 1; }
-          done < tests/expected-testcases.txt
+          python3 tools/modlab_tools.py native-test \
+            --sdk ".ci-sdk/renpy-${SDK_VERSION}-sdk" 2>&1 | tee .ci-test.log
 
       - name: Upload failure evidence
         if: failure()
