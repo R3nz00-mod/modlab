@@ -1,0 +1,149 @@
+# ModLab CI (quality-gate plan, Etapa 1; approved by the author 2026-12-30).
+# Read-only: no secrets, no publishing, no pull_request_target, no
+# self-hosted runners, no third-party actions. Official actions are
+# pinned by full commit SHA; SDKs come only from renpy.org and their
+# SHA-256 is verified on every run before extraction.
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only everywhere. No secrets, no publishing, no pull_request_target,
+# no self-hosted runners, no third-party actions.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Version / filename / hash / changelog sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (no persisted credentials)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Sync checks (stdlib only)
+        run: python3 tools/ci_sync_check.py
+
+  renpy-matrix:
+    name: Ren'Py ${{ matrix.sdk.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk:
+          # Native testcase framework exists only on 8.5+; 7.8.7 gets
+          # static check + lint + compile + custom self-test, never `test`.
+          - version: "7.8.7"
+            sha256: "65466068af7c181a143f13d84b0ddf7a6aa58dd8d26e7ccd97cdcadecabcae5a"
+            native_test: false
+          - version: "8.5.3"
+            sha256: "eb0a9be7f0fb13632fe25ceade9a8bed5a1b4d6b6e83bd19eeeb29e1a1bb4a45"
+            native_test: true
+          - version: "8.6.2"
+            sha256: "7a687929dc1db3672c92f2f2d950629ea0651dd72677d2e2fd1b59bfdbec7406"
+            native_test: true
+    env:
+      SDK_VERSION: ${{ matrix.sdk.version }}
+      SDK_SHA256: ${{ matrix.sdk.sha256 }}
+      HOME: ${{ github.workspace }}/.ci-home
+    steps:
+      - name: Checkout (no persisted credentials)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Static invariant checks (no SDK needed)
+        run: python3 tools/modlab_tools.py check
+
+      # Cache stores the verified tarball, not the extracted tree, so the
+      # SHA-256 check below runs on EVERY run, cache hit or miss. A poisoned
+      # cache therefore cannot skip verification.
+      - name: Restore Ren'Py SDK tarball cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ci-sdk/sdk.tar.bz2
+          key: renpy-sdk-tarball-${{ matrix.sdk.version }}-${{ matrix.sdk.sha256 }}
+
+      - name: Download SDK from official URL (cache miss only)
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-sdk
+          if [ ! -f .ci-sdk/sdk.tar.bz2 ]; then
+            curl -fsSL -o .ci-sdk/sdk.tar.bz2 \
+              "https://www.renpy.org/dl/${SDK_VERSION}/renpy-${SDK_VERSION}-sdk.tar.bz2"
+          fi
+
+      - name: Verify SDK SHA-256 and extract
+        run: |
+          set -euo pipefail
+          echo "${SDK_SHA256}  .ci-sdk/sdk.tar.bz2" | sha256sum -c -
+          tar -xjf .ci-sdk/sdk.tar.bz2 -C .ci-sdk
+          test -x ".ci-sdk/renpy-${SDK_VERSION}-sdk/renpy.sh"
+
+      - name: Install headless display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1 libegl1 libasound2t64 || \
+            sudo apt-get install -y -qq xvfb libgl1 libegl1 libasound2
+
+      # Harness contract (Etapa 2): tests/harness is a generic synthetic
+      # project committed in the repo — no real game names, no saves, no
+      # extracted scripts. The mod file is copied in under its exact
+      # install name; the Support edition gets its own harness directory.
+      - name: Prepare synthetic harness
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-home
+          cp zz_modlab.rpy tests/harness/game/zz_modlab.rpy
+          cp support-edition/zz_modlab.rpy tests/harness-support/game/zz_modlab.rpy
+
+      - name: Lint and compile (both editions)
+        run: |
+          set -euo pipefail
+          SDK=".ci-sdk/renpy-${SDK_VERSION}-sdk"
+          python3 tools/modlab_tools.py lint --sdk "$SDK"
+          for h in tests/harness tests/harness-support; do
+            xvfb-run -a "$SDK/renpy.sh" "$h" compile
+          done
+
+      - name: Custom self-test (all legs, including 7.8.7)
+        run: python3 tools/modlab_tools.py test --sdk ".ci-sdk/renpy-${SDK_VERSION}-sdk"
+
+      # Empty-suite guard: a green run with zero executed testcases is a
+      # failure, not a pass (Claude's failure-proof requirement).
+      - name: Native testcases (Ren'Py 8.5+ only)
+        if: matrix.sdk.native_test
+        run: |
+          set -euo pipefail
+          SDK=".ci-sdk/renpy-${SDK_VERSION}-sdk"
+          xvfb-run -a "$SDK/renpy.sh" tests/harness test modlab 2>&1 | tee .ci-test.log
+          grep -Eq 'Test cases *: *[1-9][0-9]* \| *[1-9][0-9]* passed' .ci-test.log || {
+            echo "::error::Native test run executed zero testcases"; exit 1; }
+          while IFS= read -r case_name; do
+            [ -n "$case_name" ] || continue
+            grep -q "$case_name" .ci-test.log || {
+              echo "::error::Expected testcase missing from run: $case_name"; exit 1; }
+          done < tests/expected-testcases.txt
+
+      - name: Upload failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: renpy-${{ matrix.sdk.version }}-evidence
+          path: |
+            .ci-test.log
+            tests/harness/traceback.txt
+            tests/harness/log.txt
+            tests/harness/tests/screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
