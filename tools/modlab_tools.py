@@ -275,6 +275,13 @@ def cmd_test(sdk, lint_only=False):
         bad = [ln for ln in out.splitlines()
                if re.match(r"game/[^:]+:\d+ ", ln)
                and "init priority (9999)" not in ln]
+        # --error-code exits 1 for the allowlisted warning too, so exit
+        # code alone is not the verdict. But a parse error or an init
+        # crash produces no lint report at all and must fail: require
+        # the report header and no traceback.
+        if "lint report" not in out or "Traceback" in out:
+            bad.append("lint produced no clean report (parse error or "
+                       "init crash); see output below")
         print("lint %s: exit %d, %d non-allowlisted report line(s)"
               % (label, code, len(bad)))
         if bad:
@@ -302,6 +309,76 @@ def cmd_test(sdk, lint_only=False):
     return ok
 
 
+def cmd_native_test(sdk, timeout=180):
+    """Run the native testsuite (Ren'Py 8.5+) with a log-based verdict.
+
+    Ren'Py 8.5's test framework prints the summary but never quits the
+    game (auto-quit after tests arrived in 8.6), so waiting for process
+    exit hangs until the job timeout. Verdict rule: once the complete
+    summary block is in the log, give the process a short grace period
+    to exit on its own, then kill it and judge from the summary --
+    Status, case counts, and every expected case name must match.
+    No complete summary within the timeout is a failure, never a pass.
+    """
+    import signal
+    import threading
+    import time
+    sdk = Path(sdk).expanduser()
+    harness = ROOT / "tests" / "harness"
+    game = harness / "game"
+    shutil.copy2(str(ROOT / "zz_modlab.rpy"), str(game / "zz_modlab.rpy"))
+    shutil.copy2(str(ROOT / "tests" / "native" / "modlab_test.rpy"),
+                 str(game / "zz_ci_test.rpy"))
+    expected = [ln.strip() for ln in
+                (ROOT / "tests" / "expected-testcases.txt")
+                .read_text(encoding="utf-8").splitlines() if ln.strip()]
+    proc = subprocess.Popen(
+        ["xvfb-run", "-a", str(sdk / "renpy.sh"), str(harness),
+         "test", "modlab"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        errors="replace", start_new_session=True)
+    chunks = []
+
+    def reader():
+        for ln in proc.stdout:
+            chunks.append(ln)
+            sys.stdout.write(ln)
+    t = threading.Thread(target=reader, daemon=True)
+    t.start()
+    deadline = time.time() + timeout
+    summary_at = None
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            break
+        if summary_at is None and "Status:" in "".join(chunks):
+            summary_at = time.time()
+        if summary_at is not None and time.time() - summary_at > 10:
+            break
+        time.sleep(0.5)
+    exited = proc.poll() is not None
+    if not exited:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except Exception:
+            proc.kill()
+    proc.wait()
+    t.join(timeout=5)
+    out = "".join(chunks)
+    m = re.search(r"Test cases\s*:\s*(\d+) \|\s*(\d+) passed \|"
+                  r"\s*\d+ xfailed \|\s*(\d+) failed", out)
+    status = re.search(r"Status:\s*(PASSED|FAILED)", out)
+    missing = [c for c in expected if c not in out]
+    print("native-test: process %s, summary %s, cases %s, missing %s"
+          % ("exited %d" % proc.returncode if exited else "killed after summary",
+             status.group(1) if status else "MISSING",
+             m.groups() if m else "MISSING", missing or "none"))
+    if not status or not m or missing:
+        return False
+    total, passed, failed = (int(x) for x in m.groups())
+    return (status.group(1) == "PASSED" and failed == 0
+            and passed == total == len(expected) and total > 0)
+
+
 def main():
     ap = argparse.ArgumentParser(description="ModLab CI tooling.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -310,9 +387,14 @@ def main():
     t.add_argument("--sdk", required=True, help="Ren'Py SDK directory")
     ln = sub.add_parser("lint", help="harness lint --error-code, both editions")
     ln.add_argument("--sdk", required=True, help="Ren'Py SDK directory")
+    nt = sub.add_parser("native-test",
+                        help="native testsuite, log-based verdict (8.5+)")
+    nt.add_argument("--sdk", required=True, help="Ren'Py SDK directory")
     args = ap.parse_args()
     if args.cmd == "check":
         return cmd_check()
+    if args.cmd == "native-test":
+        return cmd_native_test(args.sdk)
     return cmd_test(args.sdk, lint_only=(args.cmd == "lint"))
 
 
