@@ -15,3 +15,16 @@ diag_modlab.json
 modlab-diagnostic.json
 modlab.json
 modlab-support-*.md
+
+# CI harness generated files: the edition under test is copied in by CI.
+.ci-sdk/
+.ci-home/
+.ci-test.log
+tests/harness/game/zz_modlab.rpy
+tests/harness-support/game/zz_modlab.rpy
+tests/harness/ci-selftest-result.json
+tests/harness-support/ci-selftest-result.json
+tests/harness/game/saves/
+tests/harness-support/game/saves/
+tests/harness/game/cache/
+tests/harness-support/game/cache/
